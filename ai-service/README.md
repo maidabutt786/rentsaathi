@@ -38,6 +38,7 @@ installations can pre-cache them with `python scripts/prefetch_weights.py`.
 | POST | `/analyze-listing` | `X-API-KEY` | fraud score for a listing |
 | POST | `/index-listing` | `X-API-KEY` | store embeddings for duplicate matching |
 | DELETE | `/index-listing/{id}` | `X-API-KEY` | remove embeddings |
+| POST | `/verification-documents` | Firebase bearer token | privately store one landlord verification document |
 | POST | `/retrain` | `X-API-KEY` | retrain the metadata IsolationForest |
 | POST | `/predict-price` | `X-API-KEY` | **stub** (Part 3) |
 | POST | `/analyze-review` | `X-API-KEY` | **stub** (Part 4) |
@@ -45,6 +46,26 @@ installations can pre-cache them with `python scripts/prefetch_weights.py`.
 
 `/health` and `/metrics` are intentionally unauthenticated so a load balancer and the admin panel
 can read them; they expose no user data. Everything that costs CPU or mutates state requires the key.
+
+Verification uploads are the exception: `/verification-documents` verifies a Firebase ID token,
+confirms the account is a landlord, and stores the file as an authenticated Cloudinary asset. The
+returned signed URL should only be saved in the landlord's Firestore profile, which is readable by
+that landlord and admins under the Firestore rules.
+
+To enable this endpoint, configure these values on the AI service (never in the web app):
+
+```dotenv
+FIREBASE_PROJECT_ID=your-firebase-project-id
+FIREBASE_SERVICE_ACCOUNT_JSON=
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-cloudinary-api-key
+CLOUDINARY_API_SECRET=your-cloudinary-api-secret
+```
+
+`FIREBASE_SERVICE_ACCOUNT_JSON` must be a server-side service account with permission to read user
+profiles; alternatively, configure Application Default Credentials. On the web app, set
+`VITE_VERIFICATION_STORAGE_PROVIDER=private-backend` and point `VITE_AI_SERVICE_URL` at this service.
+Allow the deployed website origin in `CORS_ORIGINS`, then restart or redeploy both services.
 
 ### Analyze request / response
 
@@ -117,6 +138,8 @@ curl -X POST http://localhost:8000/retrain \
 ## Security
 
 * `X-API-KEY` shared secret (`AI_API_KEY`), compared in constant time.
+* Private verification uploads require a valid, non-revoked Firebase ID token and a landlord profile.
+* Cloudinary API credentials stay server-side; verification files use authenticated delivery.
 * CORS restricted to `CORS_ORIGINS`.
 * Image downloads: 8 s timeout, 6 MB cap, `image/*` content type, decompression-bomb limit.
 * Max 15 images analysed per listing.

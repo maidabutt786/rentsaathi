@@ -113,7 +113,7 @@ export default function ListingFormPage() {
       push("Choose JPG, PNG or WebP photos.", "warning");
       return;
     }
-    setFiles((current) => [...current, ...accepted].slice(0, 8));
+    setFiles((current) => [...current, ...accepted].slice(0, 3));
   };
 
   const totalImages = images.length + files.length;
@@ -130,7 +130,7 @@ export default function ListingFormPage() {
     }
     if (!form.universityId) next.universityId = "Choose the nearest university.";
     if (totalImages === 0) next.images = "Add at least one photo. Three or more helps students trust the listing.";
-    if (totalImages > 8) next.images = "Use up to 8 photos.";
+    if (totalImages > 3) next.images = "Use up to 3 photos.";
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -145,8 +145,9 @@ export default function ListingFormPage() {
     try {
       let uploaded = [];
       if (files.length) {
+        setProgress(`Preparing photo 1 of ${files.length}…`);
         uploaded = await uploadListingImages(files, profile.uid, (done, total) =>
-          setProgress(`Uploading photo ${done} of ${total}…`),
+          setProgress(`Uploaded photo ${done} of ${total}…`),
         );
       }
       const payload = {
@@ -170,6 +171,7 @@ export default function ListingFormPage() {
         ownerName: profile.name,
         ownerVerificationStatus: profile.verificationStatus,
       };
+      setProgress("Saving listing…");
       if (editMode) {
         await updateListing(id, payload);
         push("Listing updated. The AI check will run again.", "success");
@@ -345,7 +347,7 @@ export default function ListingFormPage() {
                 event.target.value = "";
               }}
             />
-            <p className="mt-2 text-xs text-muted">{totalImages} of 8 photos · JPG, PNG or WebP, up to 8 MB each.</p>
+            <p className="mt-2 text-xs text-muted">{totalImages} of 3 photos · JPG, PNG or WebP. Photos are compressed before saving.</p>
             {progress ? (
               <p className="mt-2 flex items-center gap-2 text-xs font-medium text-primary">
                 <UploadCloud className="h-4 w-4 animate-pulse" aria-hidden="true" /> {progress}

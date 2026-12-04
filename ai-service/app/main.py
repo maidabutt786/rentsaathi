@@ -7,7 +7,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -30,6 +30,7 @@ from .schemas import (
     RetrainResponse,
 )
 from .service import FraudDetectionService
+from .verification import upload_private_verification_document
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("rentsaathi.ai")
@@ -61,7 +62,7 @@ def create_app(service: FraudDetectionService | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "X-API-KEY"],
+        allow_headers=["Authorization", "Content-Type", "X-API-KEY"],
     )
 
     def get_service(request: Request) -> FraudDetectionService:
@@ -91,6 +92,23 @@ def create_app(service: FraudDetectionService | None = None) -> FastAPI:
     @app.get("/metrics")
     def metrics(svc: FraudDetectionService = Depends(get_service)) -> dict:
         return svc.metrics()
+
+    @app.post("/verification-documents")
+    def upload_verification_document(
+        file: UploadFile = File(...),
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        try:
+            if not authorization or not authorization.startswith("Bearer "):
+                raise HTTPException(status_code=401, detail="A Firebase sign-in token is required.")
+            url = upload_private_verification_document(
+                file=file,
+                token=authorization.removeprefix("Bearer ").strip(),
+                settings=settings,
+            )
+        finally:
+            file.file.close()
+        return {"url": url}
 
     @app.post("/analyze-listing", response_model=AnalyzeListingResponse, dependencies=[Depends(require_api_key)])
     def analyze_listing(payload: AnalyzeListingRequest, svc: FraudDetectionService = Depends(get_service)):

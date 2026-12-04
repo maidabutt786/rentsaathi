@@ -271,7 +271,7 @@ export async function fetchOwnerListings(uid, { activeOnly = false } = {}) {
   return snapshot.docs.map((entry) => normalizeListing(entry.id, entry.data()));
 }
 
-export function subscribeOwnerListings(uid, callback) {
+export function subscribeOwnerListings(uid, callback, onError = (error) => console.warn("[rentsaathi] owner listings subscription failed", error)) {
   if (!uid) return () => {};
   if (demoMode) {
     callback(getDemoListings().filter((listing) => listing.ownerId === uid));
@@ -282,7 +282,7 @@ export function subscribeOwnerListings(uid, callback) {
     (snapshot) => {
       callback(snapshot.docs.map((entry) => normalizeListing(entry.id, entry.data())));
     },
-    (error) => console.warn("[rentsaathi] owner listings subscription failed", error),
+    onError,
   );
 }
 

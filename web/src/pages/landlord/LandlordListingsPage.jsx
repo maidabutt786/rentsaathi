@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, Eye, Pause, Pencil, Play, PlusCircle, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Building2, Eye, Pause, Pencil, Play, PlusCircle, Trash2, Users } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
@@ -21,18 +21,27 @@ export default function LandlordListingsPage() {
   const { push } = useToast();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const [toDelete, setToDelete] = useState(null);
 
   useEffect(() => {
-    if (!profile?.uid) return undefined;
+    if (!profile?.uid) {
+      setLoading(false);
+      return undefined;
+    }
     setLoading(true);
+    setLoadError(null);
     const unsubscribe = subscribeOwnerListings(profile.uid, (items) => {
       setListings([...items].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
       setLoading(false);
+    }, (error) => {
+      setLoadError(error);
+      setLoading(false);
     });
     return () => unsubscribe?.();
-  }, [profile?.uid]);
+  }, [profile?.uid, reloadKey]);
 
   const toggleStatus = async (listing) => {
     setBusyId(listing.id);
@@ -79,6 +88,13 @@ export default function LandlordListingsPage() {
       <div className="mt-5">
         {loading ? (
           <TableSkeleton rows={5} />
+        ) : loadError ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title="Could not load your listings"
+            body={loadError.message || "Check your connection and try again."}
+            action={<Button onClick={() => setReloadKey((current) => current + 1)}>Try again</Button>}
+          />
         ) : listings.length === 0 ? (
           <EmptyState
             icon={Building2}

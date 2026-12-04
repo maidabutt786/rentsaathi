@@ -31,6 +31,34 @@ def test_health_is_public(client: TestClient) -> None:
     assert body["indexBackend"] in {"faiss", "numpy"}
 
 
+def test_verification_upload_requires_firebase_bearer_token(client: TestClient) -> None:
+    response = client.post(
+        "/verification-documents",
+        files={"file": ("cnic.jpg", b"image-data", "image/jpeg")},
+    )
+    assert response.status_code == 401
+
+
+def test_verification_upload_uses_authenticated_user_token(client: TestClient, monkeypatch) -> None:
+    received = {}
+
+    def fake_upload_private_document(file, token, settings):
+        received["filename"] = file.filename
+        received["token"] = token
+        return "https://res.cloudinary.com/private/signed-document"
+
+    monkeypatch.setattr("app.main.upload_private_verification_document", fake_upload_private_document)
+    response = client.post(
+        "/verification-documents",
+        headers={"Authorization": "Bearer firebase-user-token"},
+        files={"file": ("cnic.jpg", b"image-data", "image/jpeg")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["url"] == "https://res.cloudinary.com/private/signed-document"
+    assert received == {"filename": "cnic.jpg", "token": "firebase-user-token"}
+
+
 def test_analyze_requires_api_key(client: TestClient) -> None:
     assert client.post("/analyze-listing", json=payload("l1")).status_code == 401
     wrong = client.post("/analyze-listing", json=payload("l1"), headers={"X-API-KEY": "nope"})

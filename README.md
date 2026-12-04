@@ -397,7 +397,8 @@ Nothing in the repository contains a real key. Copy the `.env.example` files and
 
 1. Create a Firebase project at https://console.firebase.google.com.
 2. Enable **Authentication → Email/Password**.
-3. Create **Firestore Database** (production mode) and **Storage**.
+3. Create **Firestore Database** (production mode). Create **Storage** if you use Firebase for
+   listing photos or landlord verification documents.
 4. Add a **Web app** and copy the config values into `web/.env`:
    `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
    `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`,
@@ -421,6 +422,28 @@ Nothing in the repository contains a real key. Copy the `.env.example` files and
    # set AI_SERVICE_URL in functions/.env or the Functions environment
    firebase deploy --only functions
    ```
+
+### Listing photos without Firebase Storage
+
+To keep listing-photo uploads off Firebase Storage, create a Cloudinary unsigned image-upload
+preset restricted to JPG, PNG and WebP. Set these values in `web/.env`, then restart the web app:
+
+```dotenv
+VITE_IMAGE_STORAGE_PROVIDER=cloudinary
+VITE_CLOUDINARY_CLOUD_NAME=your-cloud-name
+VITE_CLOUDINARY_UPLOAD_PRESET=your-unsigned-preset
+```
+
+These are public client settings; do not put a Cloudinary API secret in the web app. Configure
+upload restrictions on the preset because unsigned uploads can be called by anyone. This only
+replaces public listing photos. Verification documents remain private in Firebase Storage.
+
+To avoid Firebase Storage for verification documents as well, run the AI service with its private
+document endpoint. Configure its Firebase service-account credentials and Cloudinary API
+credentials server-side as described in `ai-service/README.md`, set
+`VITE_VERIFICATION_STORAGE_PROVIDER=private-backend` in `web/.env`, and set
+`VITE_AI_SERVICE_URL` to the AI service URL. Do not use the unsigned photo preset for CNIC or
+ownership documents.
 
 ### Google Maps (optional)
 

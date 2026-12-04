@@ -49,6 +49,11 @@ class Settings:
 
     ai_mode: str = field(default_factory=lambda: os.getenv("AI_MODE", "auto").lower())
     api_key: str = field(default_factory=lambda: os.getenv("AI_API_KEY", "dev-local-key"))
+    firebase_project_id: str = field(default_factory=lambda: os.getenv("FIREBASE_PROJECT_ID", ""))
+    firebase_service_account_json: str = field(default_factory=lambda: os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", ""))
+    cloudinary_cloud_name: str = field(default_factory=lambda: os.getenv("CLOUDINARY_CLOUD_NAME", ""))
+    cloudinary_api_key: str = field(default_factory=lambda: os.getenv("CLOUDINARY_API_KEY", ""))
+    cloudinary_api_secret: str = field(default_factory=lambda: os.getenv("CLOUDINARY_API_SECRET", ""))
     model_dir: Path = field(default_factory=lambda: Path(os.getenv("MODEL_DIR", str(BASE_DIR / "models"))))
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))))
     reports_dir: Path = field(default_factory=lambda: Path(os.getenv("REPORTS_DIR", str(BASE_DIR / "reports"))))
