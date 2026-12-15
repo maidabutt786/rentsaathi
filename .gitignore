@@ -33,9 +33,9 @@ htmlcov/
 .coverage
 
 # AI models & datasets (never commit weights or data)
-dataset/
+
 !dataset/.gitkeep
-raw/
+
 !raw/.gitkeep
 models/*.pt
 models/*.pth
