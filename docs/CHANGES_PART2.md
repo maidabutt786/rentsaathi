@@ -137,3 +137,4 @@ Key mobile files:
 | `web/src/lib/firebase.js` | Placeholder Firebase config now uses the same `rentsaathi-e08ef` project id as `.firebaserc`. |
 | `mobile/lib/models/listing.dart`, `mobile/lib/features/landlord/listing_form_screen.dart` | Mobile-created listings store the landlord's verification status so the trust card is accurate. |
 | `README.md`, `RUN_LOCALLY.md`, `docs/TEAM_SETUP.md`, `mobile/README.md` | Project-id examples now match `.firebaserc`; shared-project command uses the real project id. |
+| `functions/.env.example`, `functions/README.md`, `README.md`, `docs/TEAM_SETUP.md` | Corrected production AI settings: the functions use `defineString`, so values go in `functions/.env.<project-id>` or Cloud Run variables, not `functions:secrets:set`. |
