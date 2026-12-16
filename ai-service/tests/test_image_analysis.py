@@ -128,3 +128,20 @@ def test_metrics_reads_owner_metadata_without_regenerating(settings, client: Tes
     assert body["test"]["accuracy"] == 0.913
     assert body["mode"] == "bootstrap"
     assert "23 images" in body["note"]
+
+
+def test_metrics_prefer_the_loaded_checkpoint(service) -> None:
+    service.classifier.model = object()
+    service.classifier.version = "image-cnn-test-202612131541"
+    service.classifier.trained_at = "2026-12-13T15:41:40+00:00"
+    service.classifier.checkpoint_metrics = {
+        "validation": {"samples": 30, "accuracy": 1.0},
+        "test": {"samples": 30, "accuracy": 0.7667, "precision": 1.0, "recall": 0.5333, "f1": 0.6957},
+    }
+    body = service.metrics()
+    assert body["available"] is True
+    assert body["modelVersion"] == "image-cnn-test-202612131541"
+    assert body["test"]["samples"] == 30
+    assert body["test"]["accuracy"] == 0.7667
+    assert "30 test images" in body["note"]
+    assert body["source"].endswith("image_cnn.pt")

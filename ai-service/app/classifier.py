@@ -48,6 +48,8 @@ class StockPhotoClassifier:
         self.backbone = "efficientnet_b0"
         self.version = "unavailable"
         self.metrics: dict = {}
+        self.checkpoint_metrics: dict = {}
+        self.trained_at: str | None = None
         # Class order comes from the checkpoint (train.py writes it), then the metadata file,
         # then the training script constant. It is never inferred from sorted folder names.
         self.classes: list[str] = list(CLASSES)
@@ -78,6 +80,8 @@ class StockPhotoClassifier:
             if self.meta_path.exists():
                 meta = json.loads(self.meta_path.read_text())
             self.metrics = meta
+            self.checkpoint_metrics = checkpoint.get("metrics") or {}
+            self.trained_at = checkpoint.get("trained_at")
             self.backbone = checkpoint.get("backbone", "efficientnet_b0")
             self.version = checkpoint.get("model_version", "trained-v1")
             classes = checkpoint.get("classes") or meta.get("classes") or CLASSES

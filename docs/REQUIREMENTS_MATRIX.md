@@ -49,10 +49,10 @@ Status: **DONE** = working and checked; **PARTIAL** = working with a documented 
 | A6 | “Re-run analysis” for owner and admin | DONE | `rerunListingAnalysis`, `TrustPanel` | Callable checks owner/admin; button rendered for both. |
 | A7 | Pre-publish “Check my photos” | DONE | `ListingFormPage.jsx`, mobile listing form | Calls `analyzeImages`; per-photo sheet. |
 | A8 | Admin flagged queue shows per-photo and duplicate side by side | DONE | `FlaggedListingsPage.jsx` | Code review. |
-| A9 | Admin AI Health page with `/health` and owner metrics | DONE | `AiHealthPage.jsx` | Reads `aiHealth`/`aiMetrics`; note “23 images”; never regenerates. |
+| A9 | Admin AI Health page with `/health` and owner metrics | DONE | `AiHealthPage.jsx` | Reads `aiHealth`/`aiMetrics`; shows the loaded checkpoint's 30-image test metrics and flags the older 23-image file as a different version. |
 | A10 | Admin test-an-image tool, nothing stored | DONE | `AiHealthPage.jsx`, `analyzeTestImage` | Base64 call; no Firestore write. |
-| A11 | Trained weights loaded when present, class order from checkpoint | DONE (code) | `ai-service/app/classifier.py` | Code reads `classes` from checkpoint/meta. **Not run** because `image_cnn.pt` is absent. |
-| A12 | Honest bootstrap message when weights are missing | DONE | `/health` warning, `TrustPanel`, mobile card | Captured `/health` output. |
+| A11 | Trained weights loaded when present, class order from checkpoint | DONE | `ai-service/app/classifier.py` | `image_cnn.pt` pushed; `/health` shows trained mode, `classNames` from the checkpoint, and real inference was run. |
+| A12 | Honest bootstrap message when weights are missing | DONE | `/health` warning, `TrustPanel`, mobile card | Bootstrap warning still tested; with weights present `/health` reports trained mode and no warning. |
 | A13 | Smoke test and automated E2E test | DONE (scripts) | `scripts/ai-smoke-test.ps1`, `scripts/ai-e2e-test.mjs`, `TrustPanel.test.jsx` | Web tests pass; scripts documented. Emulator Suite not runnable in this sandbox. |
 
 ## Mobile app modules

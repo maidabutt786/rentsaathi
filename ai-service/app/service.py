@@ -278,39 +278,61 @@ class FraudDetectionService:
             "warning": warning,
         }
 
+    def _metrics_file(self) -> tuple[dict | None, Path | None]:
+        for path in (self.settings.metrics_path, self.settings.classifier_meta_path):
+            if not path.exists():
+                continue
+            try:
+                return json.loads(path.read_text()), path
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.warning("Could not read metrics file %s: %s", path, exc)
+        return None, None
+
     def metrics(self) -> dict:
-        path: Path = self.settings.metrics_path
-        if path.exists():
-            try:
-                payload = json.loads(path.read_text())
-            except (json.JSONDecodeError, OSError) as exc:
-                logger.warning("Could not read metrics file: %s", exc)
-                return {"available": False, "mode": self.mode}
-            payload["available"] = True
-            payload["source"] = str(path)
+        file_payload, file_path = self._metrics_file()
+        checkpoint = self.classifier.checkpoint_metrics if self.classifier.available else {}
+        if checkpoint:
+            test = checkpoint.get("test") or {}
+            samples = test.get("samples")
+            payload = {
+                "available": True,
+                "mode": self.mode,
+                "source": str(self.settings.classifier_path),
+                "modelVersion": self.model_version,
+                "trainedAt": self.classifier.trained_at,
+                "validation": checkpoint.get("validation"),
+                "test": test,
+                "classifier": {
+                    **test,
+                    "split": "test",
+                    "labels": self.classifier.class_names,
+                },
+                "note": (
+                    f"Metrics are stored inside the loaded checkpoint and were evaluated on "
+                    f"{samples if samples is not None else 'unknown'} test images. They are read-only "
+                    "and are never regenerated here."
+                ),
+            }
+            if file_payload and file_payload.get("modelVersion") not in (None, self.model_version):
+                payload["fileSource"] = str(file_path)
+                payload["fileModelVersion"] = file_payload.get("modelVersion")
+                payload["warning"] = (
+                    "The separate metrics file describes a different model version. The numbers above "
+                    "come from the loaded checkpoint, so they match the weights actually serving requests."
+                )
+            return payload
+        if file_payload is not None and file_path is not None:
+            file_payload["available"] = True
+            file_payload["source"] = str(file_path)
             # The owner's file records the run that produced it; report the mode actually loaded now.
-            payload["mode"] = self.mode
-            payload["note"] = (
-                "Metrics were evaluated on a small test set (23 images) and are read from the "
-                "owner's existing metrics file; they are never regenerated here."
+            file_payload["mode"] = self.mode
+            test = file_payload.get("test") or file_payload.get("classifier") or {}
+            samples = test.get("samples")
+            file_payload["note"] = (
+                f"Metrics were evaluated on a small test set ({samples if samples is not None else 'unknown'} images) "
+                "and are read from the owner's existing metrics file; they are never regenerated here."
             )
-            return payload
-        # Fall back to the owner's existing metadata file. Read-only: never regenerated.
-        meta_path = self.settings.classifier_meta_path
-        if meta_path.exists():
-            try:
-                payload = json.loads(meta_path.read_text())
-            except (json.JSONDecodeError, OSError) as exc:
-                logger.warning("Could not read classifier metadata: %s", exc)
-                return {"available": False, "mode": self.mode}
-            payload["available"] = True
-            payload["source"] = str(meta_path)
-            payload["note"] = (
-                "Metrics were evaluated on a small test set (23 images) and are read from the "
-                "owner's existing metadata file; they are never regenerated here."
-            )
-            payload["mode"] = self.mode
-            return payload
+            return file_payload
         return {"available": False, "mode": self.mode}
 
     # ------------------------------------------------------------------ Firestore index

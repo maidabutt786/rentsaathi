@@ -1,5 +1,14 @@
 # Part 2 audit — what exists, what is broken, what is missing
 
+## Update: weights now present
+
+The owner pushed `ai-service/models/image_cnn.pt` (about 16 MB, commit `f33cb3c`). The audit below
+describes the state **before** that push. The current service loads the checkpoint in trained mode:
+`mode: trained`, `weightsFound: true`, `classifierLoaded: true`, version
+`image-cnn-efficientnet_b0-202612131541`, classes `genuine`, `stock_or_reused`. The checkpoint carries
+its own evaluation on the current 30-image test split (accuracy 0.7667); the older 23-image file is
+still present and is now labelled as a different model version in the admin AI page.
+
 Read-only audit performed before any Part 2 change, on commit `4ce5be5` (branch `main`).
 
 ## 1. What exists now

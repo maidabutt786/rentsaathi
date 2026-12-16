@@ -165,8 +165,6 @@ Duplicate proof: index the same image under `existing-listing`, then analyze it 
 
 - The Emulator Suite (no Java, no `firebase` CLI). The E2E script and the manual steps above are
   provided for the owner's laptop.
-- A trained-model inference run, because `ai-service/models/image_cnn.pt` is not in the repository.
-  `/health` reports `weightsFound:false` and the UI says “using basic checks only”; nothing is faked.
 - The website rendering inside a browser. The web build, unit tests and the API outputs above are
   the available evidence; the manual 5-minute check covers the visual path.
 
@@ -176,7 +174,7 @@ One-command check for the owner's laptop:
 .\scripts\ai-smoke-test.ps1
 ```
 
-## Re-run after the final changes (2026-12-16)
+## Re-run after the final changes, before the weights were pushed (2026-12-16)
 
 The AI service was restarted and exercised again with the real dataset split:
 
@@ -229,34 +227,68 @@ cd web
 npm test -- --run src/components/listings/TrustPanel.test.jsx
 ```
 
+## Trained mode verification (after the owner pushed `image_cnn.pt`)
+
+The weights file is now in the repository at `ai-service/models/image_cnn.pt` (about 16 MB,
+commit `f33cb3c`). The service was restarted and loads it:
+
+```text
+GET /health
+{"status":"ok","mode":"trained","modelVersion":"image-cnn-efficientnet_b0-202612131541",
+ "classifierLoaded":true,"weightsFound":true,"classNames":["genuine","stock_or_reused"],
+ "metricsAvailable":true,"warning":null}
+```
+
+Real inference on the owner's test split (nothing stored):
+
+```text
+dataset/test/genuine/8-g_fd180d91.jpg
+  label=original          genuineProb=0.6486  stockOrReusedProb=0.3514
+
+dataset/test/stock_or_reused/73-f_18cf26ff.jpg
+  label=original          genuineProb=0.5780  stockOrReusedProb=0.4220
+```
+
+The second image is a stock/reused test image, but the model put it below the 0.5 threshold. That
+is the model's real result, not a code bug. The checkpoint's own test evaluation is accuracy 0.7667,
+so some stock images are expected to be missed.
+
 ### Metrics honesty check
 
-`GET /metrics` reads `ai-service/reports/metrics.json` unchanged and reports the mode actually loaded:
+`GET /metrics` now prefers the metrics stored inside the loaded checkpoint, so the numbers match the
+weights actually serving requests. The older `reports/metrics.json` is still read-only and is
+flagged because it describes a different model version.
 
 ```json
 {
   "available": true,
-  "mode": "bootstrap",
-  "classifier": {
-    "samples": 23,
-    "accuracy": 0.913,
+  "mode": "trained",
+  "source": "ai-service/models/image_cnn.pt",
+  "modelVersion": "image-cnn-efficientnet_b0-202612131541",
+  "validation": {"samples": 30, "accuracy": 1.0, "precision": 1.0, "recall": 1.0, "f1": 1.0},
+  "test": {
+    "samples": 30,
+    "accuracy": 0.7667,
     "precision": 1.0,
-    "recall": 0.75,
-    "f1": 0.8571,
-    "rocAuc": 1.0,
-    "confusionMatrix": [[15, 0], [2, 6]]
+    "recall": 0.5333,
+    "f1": 0.6957,
+    "rocAuc": 0.9333,
+    "confusionMatrix": [[15, 0], [7, 8]]
   },
-  "note": "Metrics were evaluated on a small test set (23 images) and are read from the owner's existing metrics file; they are never regenerated here."
+  "note": "Metrics are stored inside the loaded checkpoint and were evaluated on 30 test images. They are read-only and are never regenerated here.",
+  "warning": "The separate metrics file describes a different model version. The numbers above come from the loaded checkpoint, so they match the weights actually serving requests.",
+  "fileModelVersion": "image-cnn-efficientnet_b0-202611222045"
 }
 ```
 
-The numbers come from the owner's run. They are not produced by the current bootstrap service and
-are labelled as a small-set evaluation in the admin page.
-
+The old 23-image file (`reports/metrics.json`, accuracy 0.913) is not overwritten. The admin page
+shows the checkpoint numbers and the warning, so nobody is told that an older run describes the
+current weights.
 
 ## What could not run in this sandbox
 
 The sandbox has no Java runtime and no Firebase CLI, so `firebase emulators:start` and the
 `node scripts/ai-e2e-test.mjs` end-to-end run could not be executed here. The AI service itself was
-started with `uvicorn` and the scripts were syntax-checked. On the owner's Windows laptop, the
-three-terminal sequence above plus `node scripts\ai-e2e-test.mjs` is the one-command proof.
+started with `uvicorn` and the trained inference and metrics above were captured from it. On the
+owner's Windows laptop, the three-terminal sequence above plus `node scripts\ai-e2e-test.mjs` is the
+one-command end-to-end proof.

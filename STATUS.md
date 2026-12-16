@@ -36,7 +36,7 @@ Last updated: 2026-12-16
   `analyzeTestImage` admin callables; owner-or-admin re-run.
 - Website: AI trust panel with gauge, mode label, reasons, analyzed time, per-photo chips; landlord
   live check; admin flagged queue with per-photo + duplicate; AI Health page.
-- Tests: AI service 48 passing, functions 10 passing, web 36 passing (including `TrustPanel`).
+- Tests: AI service 49 passing, functions 10 passing, web 36 passing (including `TrustPanel`).
 - `scripts/ai-smoke-test.ps1`, `scripts/ai-e2e-test.mjs`, `docs/AI_E2E_VERIFICATION.md`.
 
 ### Phase 3 — website verification
@@ -55,6 +55,19 @@ Last updated: 2026-12-16
 - `flutter analyze` clean; `flutter test` 19 passing; `mobile/README.md` documents commands and
   sandbox limits.
 
+### Trained weights (after owner pushed `image_cnn.pt`)
+- `ai-service/models/image_cnn.pt` is now in the repository (about 16 MB). `/health` reports
+  `mode: trained`, `weightsFound: true`, `classifierLoaded: true`, version
+  `image-cnn-efficientnet_b0-202612131541`, classes `genuine`, `stock_or_reused`.
+- Real inference was run on the owner's test images. A genuine test image returned
+  `genuineProb 0.6486`; a stock test image returned `stockOrReusedProb 0.422` (below the 0.5
+  threshold, so labelled original — an honest model result, not a code failure).
+- The checkpoint contains its own evaluation: 30 validation and 30 test images, test accuracy
+  0.7667, precision 1.0, recall 0.5333, F1 0.6957, ROC-AUC 0.9333. `/metrics` now prefers the
+  loaded checkpoint so the page matches the weights serving requests. The older
+  `reports/metrics.json` (23 images, accuracy 0.913) is still read-only and is flagged as a
+  different model version.
+
 ### Final integration fixes
 - One project id (`rentsaathi-e08ef`) is used by `.firebaserc`, the seed/admin scripts, the web env
   example and the app, so emulator Cloud Function calls and seeded users live in the same namespace.
@@ -68,9 +81,7 @@ Last updated: 2026-12-16
 - Nothing.
 
 ## Remaining / not verifiable in this sandbox
-- **Trained weights**: `ai-service/models/image_cnn.pt` is not in the repository, so trained-mode
-  inference could not be run. The service honestly reports bootstrap mode. The owner must push the
-  weights or run `scripts/retrain-image-model.ps1`.
+- **Trained weights**: now present and verified in trained mode.
 - **Firebase Emulator Suite**: no Java and no Firebase CLI in the sandbox. The AI service was run
   and exercised with real dataset images; the Emulator Suite + `ai-e2e-test.mjs` must be run on the
   owner's laptop.

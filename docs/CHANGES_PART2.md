@@ -138,3 +138,14 @@ Key mobile files:
 | `mobile/lib/models/listing.dart`, `mobile/lib/features/landlord/listing_form_screen.dart` | Mobile-created listings store the landlord's verification status so the trust card is accurate. |
 | `README.md`, `RUN_LOCALLY.md`, `docs/TEAM_SETUP.md`, `mobile/README.md` | Project-id examples now match `.firebaserc`; shared-project command uses the real project id. |
 | `functions/.env.example`, `functions/README.md`, `README.md`, `docs/TEAM_SETUP.md` | Corrected production AI settings: the functions use `defineString`, so values go in `functions/.env.<project-id>` or Cloud Run variables, not `functions:secrets:set`. |
+
+## Post-delivery: owner pushed `ai-service/models/image_cnn.pt`
+
+| File | Why |
+|---|---|
+| `ai-service/app/classifier.py` | Reads and keeps the metrics and training time stored inside the checkpoint, without changing the checkpoint or metadata files. |
+| `ai-service/app/service.py` | `/metrics` now prefers the loaded checkpoint's own metrics, so the numbers match the serving weights; the older metrics file is reported as a different model version instead of being shown as current. |
+| `ai-service/tests/test_image_analysis.py` | Added a test proving checkpoint metrics take precedence and the note uses the real sample count. |
+| `web/src/pages/admin/AiHealthPage.jsx` | Shows the real sample count, checkpoint model version and an honest warning when the separate metrics file is older. |
+| `docs/AI_E2E_VERIFICATION.md` | Added captured trained-mode health, inference and metrics output. |
+| `docs/AUDIT.md`, `docs/REQUIREMENTS_MATRIX.md`, `STATUS.md`, `README.md` | Updated the status from “weights missing” to “weights present and verified”. |

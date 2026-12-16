@@ -192,9 +192,20 @@ export default function AiHealthPage() {
           <Badge tone="neutral">Read-only</Badge>
         </div>
         <p className="mt-1 text-xs text-muted">
-          These values are read from the existing metadata file. They are never regenerated here. Evaluated on a small
-          test set (23 images), so treat them as a rough guide, not a guarantee.
+          These values are read from the loaded model checkpoint when trained weights are present, otherwise from the
+          existing metadata file. They are never regenerated here.{" "}
+          {metrics?.test?.samples
+            ? `Evaluated on ${metrics.test.samples} test images, so treat them as a guide, not a guarantee.`
+            : "Evaluated on a small test set, so treat them as a guide, not a guarantee."}
         </p>
+        {metrics?.warning ? (
+          <p className="mt-3 rounded-lg border border-status-suspicious/30 bg-status-suspicious/5 p-3 text-xs text-status-suspicious">
+            {metrics.warning}
+            {metrics.fileSource ? (
+              <span className="mt-1 block break-all text-[11px] text-muted">Older file: {metrics.fileSource}</span>
+            ) : null}
+          </p>
+        ) : null}
         {metrics?.available ? (
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <MetricTable title="Validation" metrics={metrics.validation} />
@@ -207,6 +218,12 @@ export default function AiHealthPage() {
           </p>
         )}
         {metrics?.source ? <p className="mt-2 break-all text-[11px] text-muted">Source: {metrics.source}</p> : null}
+        {metrics?.modelVersion ? (
+          <p className="mt-1 break-all text-[11px] text-muted">
+            Model version: {metrics.modelVersion}
+            {metrics.trainedAt ? ` · trained ${metrics.trainedAt}` : ""}
+          </p>
+        ) : null}
       </section>
 
       <section className="card mt-6 p-5">

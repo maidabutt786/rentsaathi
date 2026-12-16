@@ -392,7 +392,8 @@ augmentation, class weights and early stopping. It warns when a class has fewer 
 
 `evaluate.py` writes `ai-service/reports/metrics.json` and `confusion_matrix.png`, and reports
 duplicate-detection recall on the original/variant test pairs. Do not claim accuracy the dataset
-cannot support; the service and admin panel show “No trained model yet” until metrics exist.
+cannot support; the service and admin panel show the real checkpoint metrics only when the trained
+weights are present, and otherwise say “Basic checks only”.
 
 ### 7.4 Switch to trained mode
 
@@ -402,8 +403,10 @@ AI_MODE=trained uvicorn app.main:app --port 8000
 # or leave AI_MODE=auto and restart
 ```
 
-`GET /metrics` then returns the latest metrics file and the admin analytics panel renders precision,
-recall, F1, ROC-AUC and the confusion matrix. To retrain only the metadata IsolationForest from a
+`GET /metrics` then returns the metrics stored inside the loaded checkpoint (the numbers that match
+the serving weights) and the admin analytics panel renders precision, recall, F1, ROC-AUC and the
+confusion matrix. If an older `reports/metrics.json` exists, it is shown as a different model version,
+not as the current one. To retrain only the metadata IsolationForest from a
 real CSV:
 
 ```bash
