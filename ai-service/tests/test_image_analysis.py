@@ -126,4 +126,5 @@ def test_metrics_reads_owner_metadata_without_regenerating(settings, client: Tes
     body = client.get("/metrics").json()
     assert body["available"] is True
     assert body["test"]["accuracy"] == 0.913
+    assert body["mode"] == "bootstrap"
     assert "23 images" in body["note"]

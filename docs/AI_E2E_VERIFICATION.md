@@ -16,6 +16,7 @@ start the full stack on Windows, and the exact outputs captured while fixing it.
 | 5 | The service could not be checked from the admin UI, and the API key must not reach the browser. | No health/metrics callable and no test-image endpoint. | Added admin-only callables `aiHealth`, `aiMetrics`, `analyzeTestImage`, plus the `/analyze-image` endpoint. |
 | 6 | The admin re-run button was admin-only, so owners could not retry. | `rerunListingAnalysis` called `assertAdmin()`. | Owners and admins can re-run; the callable checks `ownerId` or the admin claim. |
 | 7 | The embedding index was lost on restart. | `EmbeddingIndex` was in memory only. | The service restores it at startup from `imageEmbeddings` and persists vectors when `/index-listing` runs. |
+| 8 | The website and the Emulator Suite could use different project ids. | `.firebaserc` defaulted to `rentsaathi-demo`, while `web/.env.example` used `rentsaathi-e08ef`. A callable URL is built as `http://127.0.0.1:5001/<projectId>/<region>/<name>`, so the Functions emulator answered for a different namespace and the trigger never ran for website listings. | One project id (`rentsaathi-e08ef`) is now used by `.firebaserc`, the seed/admin scripts, the web env example and the app. |
 
 ## Start the full stack (Windows PowerShell)
 
@@ -227,3 +228,35 @@ Run it with:
 cd web
 npm test -- --run src/components/listings/TrustPanel.test.jsx
 ```
+
+### Metrics honesty check
+
+`GET /metrics` reads `ai-service/reports/metrics.json` unchanged and reports the mode actually loaded:
+
+```json
+{
+  "available": true,
+  "mode": "bootstrap",
+  "classifier": {
+    "samples": 23,
+    "accuracy": 0.913,
+    "precision": 1.0,
+    "recall": 0.75,
+    "f1": 0.8571,
+    "rocAuc": 1.0,
+    "confusionMatrix": [[15, 0], [2, 6]]
+  },
+  "note": "Metrics were evaluated on a small test set (23 images) and are read from the owner's existing metrics file; they are never regenerated here."
+}
+```
+
+The numbers come from the owner's run. They are not produced by the current bootstrap service and
+are labelled as a small-set evaluation in the admin page.
+
+
+## What could not run in this sandbox
+
+The sandbox has no Java runtime and no Firebase CLI, so `firebase emulators:start` and the
+`node scripts/ai-e2e-test.mjs` end-to-end run could not be executed here. The AI service itself was
+started with `uvicorn` and the scripts were syntax-checked. On the owner's Windows laptop, the
+three-terminal sequence above plus `node scripts\ai-e2e-test.mjs` is the one-command proof.

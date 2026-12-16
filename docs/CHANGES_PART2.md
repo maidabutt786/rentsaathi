@@ -115,3 +115,25 @@ Key mobile files:
 | `mobile/android/*` | Launcher icons generated from `branding/rentsaathi-icon.png`, label, permissions, optional Maps key. |
 | `mobile/README.md` | Exact PowerShell commands, emulator/shared modes, troubleshooting, sandbox limits. |
 
+
+## Final integration fixes
+
+| File | Why |
+|------|-----|
+| `.firebaserc` | Default project now `rentsaathi-e08ef`, the same id used by `web/.env.example`, the seed script, the admin CLI and the app, so emulator Functions calls are not sent to a different project namespace. |
+| `web/scripts/seed.mjs` | Reads the project id from `.firebaserc` instead of a separate hard-coded demo id. |
+| `firebase/firestore.rules` | Admin access now comes only from the `admin: true` custom claim; the users-doc role is no longer a fallback. |
+| `functions/src/index.js` | AI admin callables also require the `admin` claim only. |
+| `firebase/firestore.indexes.json` | Added the `favorites` (`studentId` + `listingId`) index used by the mobile favourite toggle. |
+| `ai-service/app/service.py` | `/metrics` reports the mode actually loaded (`bootstrap` now), with a note that the numbers are the owner's small-set evaluation. |
+| `web/src/pages/admin/AdminOverviewPage.jsx`, `AnalyticsPage.jsx` | No longer call a metrics file “trained model” when the weights are not loaded. |
+| `web/src/pages/landlord/ListingFormPage.jsx` | The pre-publish photo check now shows the “basic checks only” warning when weights are missing. |
+| `web/src/pages/public/AboutPage.jsx` | Honest wording about trained weights versus basic checks. |
+| `mobile/lib/features/search/search_screen.dart` | Added “Load more rooms” pagination and resets the page on a new search. |
+| `mobile/lib/features/notifications/notifications_screen.dart` | Fixed a landlord visit link that pointed at a non-existent route. |
+| `mobile/lib/firebase_options.dart`, `mobile/README.md` | Placeholder project id now matches `.firebaserc`. |
+| `scripts/ai-e2e-test.mjs`, `functions/scripts/create-admin.mjs` | Default project id matches `.firebaserc`; CLI still accepts `--project`. |
+| `docs/DATA_MODEL_ACTUAL.md` | Corrected `ai.images[].phashMatch` to a boolean, matching the service schema. |
+| `web/src/lib/firebase.js` | Placeholder Firebase config now uses the same `rentsaathi-e08ef` project id as `.firebaserc`. |
+| `mobile/lib/models/listing.dart`, `mobile/lib/features/landlord/listing_form_screen.dart` | Mobile-created listings store the landlord's verification status so the trust card is accurate. |
+| `README.md`, `RUN_LOCALLY.md`, `docs/TEAM_SETUP.md`, `mobile/README.md` | Project-id examples now match `.firebaserc`; shared-project command uses the real project id. |

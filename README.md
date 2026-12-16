@@ -5,11 +5,16 @@
 > Cloud Functions and a **self-hosted** Python AI service that runs **our own models**. No OpenAI,
 > Gemini, Google Vision, Hugging Face Inference or any other third-party AI API is called.
 
-**Part 1 status:** complete website + AI Module 1 (fake and duplicate listing detection).
-Price prediction, review authenticity and recommendations are contract-correct stubs for Parts 3/4.
-The Flutter mobile app is a later part; the Firestore model and design tokens are already shared.
+**Part 2 status:** complete website, image-AI Module 1 with per-photo results, admin access and
+strict validation, plus a Flutter app in `mobile/`. Price prediction, review authenticity and
+recommendations remain contract-correct stubs for Parts 3/4. The Firestore model and design tokens
+are shared by the website and the app.
 
 ---
+
+**Run everything locally:** see [`RUN_LOCALLY.md`](RUN_LOCALLY.md) (Windows PowerShell) for the
+emulators, AI service, website and Flutter app. Team shared-project setup is in
+[`docs/TEAM_SETUP.md`](docs/TEAM_SETUP.md).
 
 ## 1. Repository layout
 
@@ -22,8 +27,9 @@ dataset-tools/  Dataset collection helpers: organize, augment, stats
 firebase/       Firestore rules + indexes, Storage rules
 branding/       Original logo, generated icon/transparent assets, design tokens (tokens.json)
 docs/           Data model, AI contracts, design system
-dataset/        Local training data (git-ignored, .gitkeep only)
-raw/            Raw collected photos (git-ignored, .gitkeep only)
+dataset/        Training/validation/test images (tracked in Git; do not regenerate)
+raw/            Raw collected photos (tracked in Git)
+mobile/         Flutter app for students and landlords (same Firebase backend)
 ```
 
 Architecture:
@@ -36,12 +42,13 @@ Data              Firestore, Cloud Storage, training dataset folder
 ```
 
 Flow: a landlord saves a listing → `onListingWrite` calls the FastAPI service → the service returns
-a fraud score → the Cloud Function writes `listings/{id}.ai` and, when needed, adds a
-`flaggedQueue` document. The website, admin panel and (later) mobile app all read the same verdict.
+a fraud score plus one verdict per photo → the Cloud Function writes `listings/{id}.ai`
+(`status`, `error`, `images`, score, reasons) and, when needed, adds a `flaggedQueue` document. The
+website, admin panel and Flutter app all read the same verdict.
 
 ---
 
-## 2. What works in Part 1
+## 2. What works
 
 ### Website (`/web`)
 
@@ -79,8 +86,11 @@ a fraud score → the Cloud Function writes `listings/{id}.ai` and, when needed,
   for bootstrap; a real CSV can be supplied later.
 * Final 0–100 fraud score with configurable weights/thresholds and plain-English reasons.
 * `evaluate.py` writes precision, recall, F1, ROC-AUC, confusion matrix and duplicate recall.
-* Endpoints: `/analyze-listing`, `/index-listing`, `DELETE /index-listing/{id}`, `/health`,
-  `/metrics`, `/retrain`, plus stubs `/predict-price`, `/analyze-review`, `/recommend`.
+* Endpoints: `/analyze-listing` (overall + per-photo), `/analyze-image` (single URL/base64/upload),
+  `/index-listing`, `DELETE /index-listing/{id}`, `/health`, `/metrics`, `/retrain`, plus stubs
+  `/predict-price`, `/analyze-review`, `/recommend`.
+* Honest mode reporting: `/health` says whether the owner's weights were found and loaded. With no
+  `models/image_cnn.pt` the service runs basic checks only; it never fakes trained mode.
 
 ### Dataset tooling (`/dataset-tools`)
 
@@ -97,7 +107,9 @@ a fraud score → the Cloud Function writes `listings/{id}.ai` and, when needed,
 * `onListingWrite`: analyses new/changed listings, writes `ai` back, adds non-verified listings to
   `flaggedQueue`.
 * `onListingDelete`: removes the listing from the AI image index.
-* `rerunListingAnalysis`: admin callable to re-run analysis.
+* `rerunListingAnalysis`: owner-or-admin callable to re-run analysis.
+* `analyzeImages`: verified-user callable used by “Check my photos” before publishing.
+* `aiHealth`, `aiMetrics`, `analyzeTestImage`: admin-only AI health and test tools.
 * `incrementListingView`: public callable used by the detail page so anonymous visitors never need
   write access to listings.
 * `onChatCreate`: increments the listing enquiry count when a student starts a chat.
@@ -214,7 +226,7 @@ firebase emulators:start
 ```
 
 This starts Auth (9099), Firestore (8080), Storage (9199), Functions (5001) and the Emulator UI
-(4000). The config is in `firebase.json`; the default project alias is `rentsaathi-demo`.
+(4000). The config is in `firebase.json`; the default project alias is `rentsaathi-e08ef`.
 
 Set the Cloud Functions environment in `functions/.env` (copy from `functions/.env.example`):
 
@@ -223,7 +235,7 @@ AI_SERVICE_URL=http://127.0.0.1:8000
 AI_API_KEY=dev-local-key
 AI_ENABLED=true
 FUNCTIONS_REGION=asia-south1
-AI_TIMEOUT_MS=15000
+AI_TIMEOUT_MS=30000
 AI_MAX_RETRIES=3
 ```
 
@@ -257,9 +269,9 @@ Set:
 
 ```dotenv
 VITE_FIREBASE_API_KEY=demo-api-key
-VITE_FIREBASE_AUTH_DOMAIN=rentsaathi-demo.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=rentsaathi-demo
-VITE_FIREBASE_STORAGE_BUCKET=rentsaathi-demo.appspot.com
+VITE_FIREBASE_AUTH_DOMAIN=rentsaathi-e08ef.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=rentsaathi-e08ef
+VITE_FIREBASE_STORAGE_BUCKET=rentsaathi-e08ef.firebasestorage.app
 VITE_FIREBASE_MESSAGING_SENDER_ID=000000000000
 VITE_FIREBASE_APP_ID=1:000000000000:web:demo
 VITE_USE_EMULATORS=true
@@ -288,7 +300,21 @@ The image uses CPU-only PyTorch wheels and honours `$PORT` for Render/Railway.
 
 ---
 
-## 6. AI modes: bootstrap → collect → trained
+## 6. Mobile app (`/mobile`)
+
+A Flutter app for students and landlords, using the same Firebase project, Firestore model and
+Cloud Functions as the website. It shows the same `ai` badge, reasons and per-photo chips; it never
+calls the AI service directly. Admin accounts are blocked in the app by design.
+
+```powershell
+cd mobile
+flutter pub get
+flutter run --dart-define=USE_EMULATORS=true
+```
+
+Full commands, shared-project mode and troubleshooting: [`mobile/README.md`](mobile/README.md).
+
+## 7. AI modes: bootstrap → collect → trained
 
 `AI_MODE` controls the service:
 
@@ -300,7 +326,7 @@ The image uses CPU-only PyTorch wheels and honours `$PORT` for Render/Railway.
 
 Every response includes `mode`, so the website and admin panel can explain which checks ran.
 
-### 6.1 Collect data
+### 7.1 Collect data
 
 Read `dataset-tools/download_helper.md` first. It covers consent, free stock sources, public
 indoor-scene datasets and academic use limits. **Do not scrape OLX, Facebook or Zameen** — their
@@ -321,7 +347,7 @@ raw/genuine/*.jpg
 raw/stock/*.jpg
 ```
 
-### 6.2 Organise and augment
+### 7.2 Organise and augment
 
 ```bash
 cd dataset-tools
@@ -349,7 +375,7 @@ dataset/
   split_manifest.json
 ```
 
-### 6.3 Train and evaluate
+### 7.3 Train and evaluate
 
 ```bash
 cd ai-service
@@ -366,7 +392,7 @@ augmentation, class weights and early stopping. It warns when a class has fewer 
 duplicate-detection recall on the original/variant test pairs. Do not claim accuracy the dataset
 cannot support; the service and admin panel show “No trained model yet” until metrics exist.
 
-### 6.4 Switch to trained mode
+### 7.4 Switch to trained mode
 
 ```bash
 # models/image_cnn.pt now exists
@@ -389,7 +415,7 @@ The CSV must live inside `DATA_DIR` (path-traversal guard).
 
 ---
 
-## 7. Keys and secrets you must create
+## 8. Keys and secrets you must create
 
 Nothing in the repository contains a real key. Copy the `.env.example` files and fill them in.
 
@@ -475,7 +501,7 @@ download separately; do not commit it to normal git history.
 
 ---
 
-## 8. Testing and verification
+## 9. Testing and verification
 
 Run all suites:
 
@@ -498,11 +524,14 @@ cd ../functions && npm test
 
 Current status in this environment:
 
-* `web`: 4 test files, 13 tests passing; `npm run build` succeeds.
-* `ai-service`: 33 tests passing (scoring, duplicate search, embeddings, anomaly, classifier,
-  API contracts, auth, stubs, retrain path guard).
+* `web`: 8 test files, 36 tests passing; `npm run build` succeeds.
+* `ai-service`: 48 tests passing (scoring, duplicate search, embeddings, anomaly, classifier,
+  API contracts, per-image results, health, auth, stubs, retrain path guard).
 * `dataset-tools`: 7 tests passing, including the split/augmentation no-leakage assertions.
-* `functions`: 8 tests passing (retry policy, index deletion, analysis triggers, metadata).
+* `functions`: 10 tests passing (retry policy, index deletion, analysis triggers, metadata,
+  per-image payloads, pending/error states).
+* `mobile`: `flutter analyze` clean and 19 unit/widget tests passing. No APK was built here
+  because the sandbox has no Android SDK.
 * Browser QA covered home, listings (list/map), listing detail, login for all roles, student
   favourites/visits/chats, landlord listings/verification/visits/chats, admin verification,
   flagged queue and analytics, 404 and Urdu RTL navigation.
@@ -513,7 +542,7 @@ Suite (Firebase CLI not installed), real Firebase project deployment, and Google
 
 ---
 
-## 9. Deployment
+## 10. Deployment
 
 ### Website
 
@@ -556,7 +585,7 @@ firebase deploy --only firestore:rules,firestore:indexes,storage
 
 ---
 
-## 10. Interfaces for next parts
+## 11. Interfaces for next parts
 
 The exact request/response bodies are frozen in `docs/ai-service-contracts.md` and implemented in
 `ai-service/app/schemas.py`. The website already reserves the Firestore fields.
@@ -657,7 +686,7 @@ See `docs/data-model.md` for every collection. Key reserved fields:
 
 ---
 
-## 11. Manual steps after cloning
+## 12. Manual steps after cloning
 
 1. **Create a Firebase project** and enable Email/Password auth, Firestore and Storage.
 2. **Copy the web config** into `web/.env` from Firebase Project settings → Your apps → Web app.
@@ -675,7 +704,7 @@ See `docs/data-model.md` for every collection. Key reserved fields:
 
 ---
 
-## 12. Known limitations in Part 1
+## 13. Known limitations
 
 * Parts 2–4 AI models are stubs by design.
 * Flutter app is not built yet; it can reuse `branding/tokens.json` and `docs/data-model.md`.

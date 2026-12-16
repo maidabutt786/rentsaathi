@@ -15,14 +15,10 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid())).data;
     }
 
-    // Admins carry an `admin: true` custom claim (set by scripts/create-admin.mjs or the
-    // setAdminRole callable). The users doc role is kept as a fallback for older accounts.
+    // Admin access comes only from the `admin: true` custom claim set by the CLI or
+    // manageAdmins callable. A users-doc role alone is never enough.
     function isAdmin() {
-      return signedIn() && (
-        request.auth.token.admin == true
-        || (exists(/databases/$(database)/documents/users/$(uid()))
-            && get(/databases/$(database)/documents/users/$(uid())).data.role == 'admin')
-      );
+      return signedIn() && request.auth.token.admin == true;
     }
 
     function verifiedEmail() {

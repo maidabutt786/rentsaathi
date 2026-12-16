@@ -230,10 +230,7 @@ export const incrementListingView = onCall({ memory: "128MiB", timeoutSeconds: 3
 });
 
 async function isAdminRequest(request) {
-  if (!request.auth) return false;
-  if (request.auth.token?.admin === true) return true;
-  const user = await db.collection("users").doc(request.auth.uid).get();
-  return user.exists && user.data().role === "admin";
+  return request.auth?.token?.admin === true;
 }
 
 async function assertAdmin(request) {

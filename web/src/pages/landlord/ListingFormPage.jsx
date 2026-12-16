@@ -434,6 +434,9 @@ export default function ListingFormPage() {
                   {Math.round(checkResult.fraudScore || 0)}/100 ·{" "}
                   {checkResult.mode === "trained" ? "Trained image model" : "Basic checks"}
                 </p>
+                {checkResult.mode !== "trained" ? (
+                  <p className="mt-2 text-xs text-status-suspicious">Trained model weights not found: using basic checks only.</p>
+                ) : null}
                 <div className="mt-3">
                   <AiPhotoStrip images={checkResult.images || []} fallbackUrls={[...images, ...previews]} title="Photo verdicts" />
                 </div>

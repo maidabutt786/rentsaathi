@@ -10,6 +10,7 @@
  * GOOGLE_APPLICATION_CREDENTIALS and type SEED to confirm. The demo admin is
  * created only on the emulator. Never commit a service account JSON file.
  */
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 
@@ -28,7 +29,17 @@ import {
   demoVisitRequests,
 } from "../src/data/demoListings.js";
 
-const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || "rentsaathi-demo";
+function defaultProjectId() {
+  try {
+    const rc = JSON.parse(readFileSync(new URL("../../.firebaserc", import.meta.url), "utf8"));
+    return rc.projects?.default;
+  } catch {
+    return undefined;
+  }
+}
+
+const PROJECT_ID =
+  process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || defaultProjectId() || "rentsaathi-e08ef";
 const PASSWORD = "RentSaathi123!";
 const forceProduction = process.argv.includes("--force-production");
 const useEmulator = !forceProduction && process.env.SEED_TARGET !== "production";

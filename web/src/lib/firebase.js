@@ -8,9 +8,9 @@ const env = import.meta.env;
 
 const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY || "demo-api-key",
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "rentsaathi-demo.firebaseapp.com",
-  projectId: env.VITE_FIREBASE_PROJECT_ID || "rentsaathi-demo",
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "rentsaathi-demo.appspot.com",
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "rentsaathi-e08ef.firebaseapp.com",
+  projectId: env.VITE_FIREBASE_PROJECT_ID || "rentsaathi-e08ef",
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "rentsaathi-e08ef.firebasestorage.app",
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "000000000000",
   appId: env.VITE_FIREBASE_APP_ID || "1:000000000000:web:demo",
   measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || undefined,

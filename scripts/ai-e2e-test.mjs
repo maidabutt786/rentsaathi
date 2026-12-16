@@ -25,7 +25,7 @@ const { initializeApp } = requireFromFunctions("firebase-admin/app");
 const { getAuth } = requireFromFunctions("firebase-admin/auth");
 const { getFirestore } = requireFromFunctions("firebase-admin/firestore");
 
-const projectId = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || "rentsaathi-demo";
+const projectId = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || "rentsaathi-e08ef";
 const serviceUrl = (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const imageBaseUrl = (process.env.IMAGE_BASE_URL || "http://127.0.0.1:8765").replace(/\/$/, "");
 const apiKey = process.env.AI_API_KEY || "dev-local-key";

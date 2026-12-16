@@ -70,7 +70,7 @@ Both are set by `scripts/create-admin.mjs` and the `setAdminRole` callable.
       "stockOrReusedProb": 0.0,
       "duplicateOf": "listingId|null",
       "similarity": 0.0,
-      "phashMatch": 0.0,
+      "phashMatch": false,
       "reasons": ["..."]
     }
   ]

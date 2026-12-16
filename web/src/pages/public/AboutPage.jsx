@@ -8,7 +8,7 @@ import Logo from "../../components/ui/Logo.jsx";
 const LAYERS = [
   { icon: Smartphone, title: "Presentation", body: "React website now, Flutter app later. Both share one design system and one data model." },
   { icon: Layers, title: "Application", body: "Firebase Auth, Firestore, Storage and Cloud Functions handle accounts, listings and the AI hand-off." },
-  { icon: BrainCircuit, title: "AI layer", body: "A self-hosted FastAPI service with our own trained weights. No external AI provider is called." },
+  { icon: BrainCircuit, title: "AI layer", body: "A self-hosted FastAPI service with our own image checks. It uses trained weights when they are available and clearly says “basic checks only” when they are not. No external AI provider is called." },
   { icon: Database, title: "Data", body: "Firestore for app data, Cloud Storage for photos, and a versioned dataset folder for training." },
 ];
 

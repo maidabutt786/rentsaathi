@@ -250,10 +250,10 @@ export default function AnalyticsPage() {
                 <h2 className="font-heading text-base font-semibold">Model performance</h2>
                 <p className="mt-1 text-xs text-muted">Read from the self-hosted AI service at GET /metrics.</p>
               </div>
-              {metrics?.available ? (
-                <Badge tone="verified">Trained model</Badge>
+              {metrics?.mode === "trained" ? (
+                <Badge tone="verified">Trained image model</Badge>
               ) : (
-                <Badge tone="suspicious">Bootstrap mode</Badge>
+                <Badge tone="suspicious">Basic checks only</Badge>
               )}
             </div>
 
@@ -269,10 +269,11 @@ export default function AnalyticsPage() {
                     ))}
                   </dl>
                   <p className="mt-3 text-xs text-muted">
-                    Mode: {metrics.mode || "trained"}
+                    Mode: {metrics.mode || "bootstrap"}
                     {metrics.model_version ? ` · version ${metrics.model_version}` : ""}
                     {metrics.trained_at ? ` · trained ${metrics.trained_at}` : ""}
                   </p>
+                  <p className="mt-1 text-xs text-status-suspicious">{metrics.note || "Metrics are from the owner's earlier run; they are not a fresh evaluation."}</p>
                 </div>
                 {Array.isArray(confusion) ? (
                   <div>

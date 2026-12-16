@@ -53,7 +53,7 @@ function strongPassword() {
 
 async function main() {
   const args = parseArgs(process.argv);
-  const projectId = args.project || process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || defaultProjectId() || "rentsaathi-demo";
+  const projectId = args.project || process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || defaultProjectId() || "rentsaathi-e08ef";
   const email = String(args.email || "").trim().toLowerCase();
   const name = String(args.name || "").trim() || email.split("@")[0];
   const password = String(args.password || process.env.ADMIN_PASSWORD || "") || strongPassword();

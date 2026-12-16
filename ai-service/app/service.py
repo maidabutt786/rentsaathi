@@ -288,6 +288,12 @@ class FraudDetectionService:
                 return {"available": False, "mode": self.mode}
             payload["available"] = True
             payload["source"] = str(path)
+            # The owner's file records the run that produced it; report the mode actually loaded now.
+            payload["mode"] = self.mode
+            payload["note"] = (
+                "Metrics were evaluated on a small test set (23 images) and are read from the "
+                "owner's existing metrics file; they are never regenerated here."
+            )
             return payload
         # Fall back to the owner's existing metadata file. Read-only: never regenerated.
         meta_path = self.settings.classifier_meta_path

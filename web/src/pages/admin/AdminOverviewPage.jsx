@@ -104,19 +104,20 @@ export default function AdminOverviewPage() {
         <aside className="space-y-5">
           <section className="card p-5">
             <h2 className="font-heading text-base font-semibold">Model status</h2>
-            {metrics?.available ? (
+            {metrics?.mode === "trained" ? (
               <div className="mt-2 space-y-2 text-sm">
-                <Badge tone="verified" icon={BadgeCheck}>Trained model available</Badge>
-                <p className="text-muted">Mode: {metrics.mode || "trained"}</p>
+                <Badge tone="verified" icon={BadgeCheck}>Trained image model loaded</Badge>
+                <p className="text-muted">Mode: trained</p>
                 {metrics.model_version ? <p className="text-xs text-muted">Version: {metrics.model_version}</p> : null}
               </div>
             ) : (
               <div className="mt-2">
-                <Badge tone="suspicious">Bootstrap mode</Badge>
+                <Badge tone="suspicious">Basic checks only</Badge>
                 <p className="mt-2 text-sm text-muted">
-                  No trained image model yet. Duplicate and anomaly checks are running. Metrics appear after training.
+                  Trained model weights are not loaded. Duplicate and anomaly checks are running. The metrics file is
+                  the owner&apos;s earlier evaluation and is shown for reference only.
                 </p>
-                <p className="mt-2 text-xs text-muted">{metrics?.error || "GET /metrics did not return a trained report."}</p>
+                <p className="mt-2 text-xs text-muted">{metrics?.error || metrics?.note || "GET /metrics did not report a loaded model."}</p>
               </div>
             )}
             <Button to="/admin/analytics" variant="outline" size="sm" className="mt-3">
