@@ -1,11 +1,16 @@
 """Orchestration: fetch -> embed -> duplicate search -> classify -> anomaly -> score."""
 from __future__ import annotations
 
+import base64
+import binascii
+import io
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from PIL import Image
 
@@ -48,6 +53,7 @@ class FraudDetectionService:
             settings.classifier_path, settings.classifier_meta_path, settings.device
         )
         self._bootstrap()
+        self.rebuild_index_from_firestore()
 
     def _bootstrap(self) -> None:
         self.anomaly.ensure_ready()
@@ -82,6 +88,68 @@ class FraudDetectionService:
         hashes = [compute_hashes(image) for image in images]
         return vectors, hashes
 
+    def _per_image_analysis(
+        self,
+        images: list[Image.Image],
+        vectors: np.ndarray | None,
+        hashes: list[dict[str, str]],
+        listing_id: str | None,
+        urls: list[str] | None = None,
+    ) -> list[dict]:
+        results: list[dict] = []
+        for index, image in enumerate(images):
+            probabilities = self.classifier.predict_one(image) if self.classifier.available else {}
+            stock_probability = probabilities.get("stock_or_reused")
+            genuine_probability = probabilities.get("genuine")
+            duplicate = None
+            if vectors is not None and index < len(vectors):
+                duplicate = self.index.search(
+                    vectors[index : index + 1], [hashes[index]], exclude_listing_id=listing_id
+                )
+
+            reasons: list[str] = []
+            fake = False
+            if stock_probability is not None and stock_probability >= 0.5:
+                fake = True
+                reasons.append(
+                    f"The trained image model classifies this photo as stock or reused "
+                    f"({round(stock_probability * 100)}% confidence)."
+                )
+            if duplicate is not None and duplicate.phash >= self.settings.duplicate_phash_threshold:
+                fake = True
+                reasons.append(
+                    f"Near-exact visual match ({round(duplicate.phash * 100)}%) with a photo in listing "
+                    f"{duplicate.listing_id}."
+                )
+            elif duplicate is not None and duplicate.cosine >= self.settings.duplicate_cosine_threshold:
+                fake = True
+                reasons.append(
+                    f"Looks {round(duplicate.cosine * 100)}% similar to a photo in listing {duplicate.listing_id}."
+                )
+            if not reasons:
+                if self.classifier.available:
+                    reasons.append("The trained model sees no stock/reuse signal in this photo.")
+                else:
+                    reasons.append("Basic checks only: no duplicate or near-exact match was found for this photo.")
+
+            results.append(
+                {
+                    "url": urls[index] if urls and index < len(urls) else None,
+                    "label": "fake_or_reused" if fake else "original",
+                    "genuineProb": round(genuine_probability, 4) if genuine_probability is not None else None,
+                    "stockOrReusedProb": round(stock_probability, 4) if stock_probability is not None else None,
+                    "duplicateOf": duplicate.listing_id
+                    if duplicate and duplicate.similarity >= 0.75
+                    else None,
+                    "similarity": round(duplicate.similarity, 4) if duplicate else 0.0,
+                    "phashMatch": bool(
+                        duplicate is not None and duplicate.phash >= self.settings.duplicate_phash_threshold
+                    ),
+                    "reasons": reasons,
+                }
+            )
+        return results
+
     def analyze_listing(
         self,
         listing_id: str,
@@ -90,6 +158,7 @@ class FraudDetectionService:
     ) -> AnalyzeListingResponse:
         images, failures = self._fetch_images(image_urls)
         vectors, hashes = self._embed(images)
+        image_analyses = self._per_image_analysis(images, vectors, hashes, listing_id, image_urls)
 
         duplicate = None
         if vectors is not None and len(vectors):
@@ -136,7 +205,37 @@ class FraudDetectionService:
             mode=self.mode,  # type: ignore[arg-type]
             modelVersion=self.model_version,
             analyzedAt=datetime.now(timezone.utc).isoformat(),
+            images=image_analyses,
         )
+
+    def analyze_image(
+        self,
+        image: Image.Image,
+        url: str | None = None,
+        listing_id: str | None = None,
+    ) -> dict:
+        vectors, hashes = self._embed([image])
+        analysis = self._per_image_analysis([image], vectors, hashes, listing_id, [url] if url else None)[0]
+        return analysis
+
+    def analyze_image_url(self, image_url: str, listing_id: str | None = None) -> dict:
+        image = self.fetcher.fetch(image_url)
+        return self.analyze_image(image, url=image_url, listing_id=listing_id)
+
+    def analyze_image_base64(self, payload: str, listing_id: str | None = None) -> dict:
+        raw = payload.split(",", 1)[1] if payload.startswith("data:") and "," in payload else payload
+        try:
+            data = base64.b64decode(raw, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ValueError("imageBase64 is not valid base64") from exc
+        if len(data) > self.settings.image_max_bytes:
+            raise ValueError("Image exceeds the size limit")
+        try:
+            image = Image.open(io.BytesIO(data))
+            image.load()
+        except (OSError, ValueError) as exc:
+            raise ValueError("imageBase64 is not a readable image") from exc
+        return self.analyze_image(image.convert("RGB"), listing_id=listing_id)
 
     def index_listing(self, listing_id: str, image_urls: list[str]) -> IndexListingResponse:
         images, _ = self._fetch_images(image_urls)
@@ -145,14 +244,23 @@ class FraudDetectionService:
         vectors, hashes = self._embed(images)
         assert vectors is not None
         self.index.add(listing_id, vectors, hashes)
+        self._persist_index(listing_id, vectors, hashes)
         return IndexListingResponse(
             indexed=True, listingId=listing_id, images=len(images), modelVersion=self.model_version
         )
 
     def delete_listing(self, listing_id: str) -> bool:
+        self._delete_persisted_index(listing_id)
         return self.index.remove(listing_id)
 
     def health(self) -> dict:
+        metrics_available = self.settings.metrics_path.exists() or self.settings.classifier_meta_path.exists()
+        warning = None
+        if not self.classifier.available:
+            if self.classifier.weights_found:
+                warning = "AI_MODE is set to bootstrap; the trained weights are present but not loaded."
+            else:
+                warning = self.classifier.load_error or "Trained model weights not found: using basic checks only"
         return {
             "status": "ok",
             "mode": self.mode,
@@ -162,19 +270,111 @@ class FraudDetectionService:
             "indexBackend": self.index.backend,
             "backbone": self.embedder.backbone,
             "pretrainedWeights": self.embedder.uses_pretrained_weights,
+            "weightsFound": self.classifier.weights_found,
+            "weightsPath": str(self.settings.classifier_path),
+            "classNames": self.classifier.class_names,
+            "embeddingIndexSize": self.index.size,
+            "metricsAvailable": metrics_available,
+            "warning": warning,
         }
 
     def metrics(self) -> dict:
         path: Path = self.settings.metrics_path
-        if not path.exists():
-            return {"available": False, "mode": self.mode}
+        if path.exists():
+            try:
+                payload = json.loads(path.read_text())
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.warning("Could not read metrics file: %s", exc)
+                return {"available": False, "mode": self.mode}
+            payload["available"] = True
+            payload["source"] = str(path)
+            return payload
+        # Fall back to the owner's existing metadata file. Read-only: never regenerated.
+        meta_path = self.settings.classifier_meta_path
+        if meta_path.exists():
+            try:
+                payload = json.loads(meta_path.read_text())
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.warning("Could not read classifier metadata: %s", exc)
+                return {"available": False, "mode": self.mode}
+            payload["available"] = True
+            payload["source"] = str(meta_path)
+            payload["note"] = (
+                "Metrics were evaluated on a small test set (23 images) and are read from the "
+                "owner's existing metadata file; they are never regenerated here."
+            )
+            payload["mode"] = self.mode
+            return payload
+        return {"available": False, "mode": self.mode}
+
+    # ------------------------------------------------------------------ Firestore index
+    def _firestore(self):
+        if not self.settings.firebase_project_id:
+            return None
         try:
-            payload = json.loads(path.read_text())
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.warning("Could not read metrics file: %s", exc)
-            return {"available": False, "mode": self.mode}
-        payload["available"] = True
-        return payload
+            import firebase_admin
+            from firebase_admin import credentials, firestore
+        except ImportError:  # pragma: no cover
+            return None
+        try:
+            try:
+                app = firebase_admin.get_app()
+            except ValueError:
+                if self.settings.firebase_service_account_json:
+                    credential = credentials.Certificate(json.loads(self.settings.firebase_service_account_json))
+                elif os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+                    credential = credentials.ApplicationDefault()
+                else:
+                    credential = None
+                options = {"projectId": self.settings.firebase_project_id}
+                app = firebase_admin.initialize_app(credential, options) if credential else firebase_admin.initialize_app(options=options)
+            return firestore.client(app=app)
+        except Exception as exc:  # emulator without credentials, or misconfiguration
+            logger.info("Firestore index persistence unavailable: %s", exc)
+            return None
+
+    def rebuild_index_from_firestore(self) -> int:
+        client = self._firestore()
+        if client is None:
+            return 0
+        restored = 0
+        try:
+            for document in client.collection("imageEmbeddings").stream():
+                data = document.to_dict() or {}
+                vectors = data.get("vectors") or []
+                hashes = data.get("hashes") or []
+                if vectors and len(vectors) == len(hashes):
+                    self.index.add(document.id, np.asarray(vectors, dtype=np.float32), hashes)
+                    restored += 1
+            if restored:
+                logger.info("Restored %s listing(s) into the embedding index from Firestore", restored)
+        except Exception as exc:
+            logger.warning("Could not rebuild the embedding index from Firestore: %s", exc)
+        return restored
+
+    def _persist_index(self, listing_id: str, vectors: np.ndarray, hashes: list[dict[str, str]]) -> None:
+        client = self._firestore()
+        if client is None:
+            return
+        try:
+            client.collection("imageEmbeddings").document(listing_id).set(
+                {
+                    "vectors": np.asarray(vectors, dtype=np.float32).tolist(),
+                    "hashes": hashes,
+                    "updatedAt": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.warning("Could not persist embeddings for %s: %s", listing_id, exc)
+
+    def _delete_persisted_index(self, listing_id: str) -> None:
+        client = self._firestore()
+        if client is None:
+            return
+        try:
+            client.collection("imageEmbeddings").document(listing_id).delete()
+        except Exception as exc:
+            logger.warning("Could not delete persisted embeddings for %s: %s", listing_id, exc)
 
     def retrain_metadata(self, csv_path: str | None = None) -> RetrainResponse:
         target = Path(csv_path).resolve() if csv_path else self.settings.synthetic_metadata_path

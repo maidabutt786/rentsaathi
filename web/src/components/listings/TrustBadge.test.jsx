@@ -17,9 +17,19 @@ describe("TrustBadge", () => {
     expect(screen.getByText("· 82/100")).toBeInTheDocument();
   });
 
-  it("shows an analyzing state when no AI result exists yet", () => {
+  it("shows a neutral pending state when no AI result exists yet", () => {
     render(<TrustBadge ai={null} />);
-    expect(screen.getByText("Analyzing")).toBeInTheDocument();
-    expect(screen.getByLabelText("AI trust status: Analyzing")).toBeInTheDocument();
+    expect(screen.getByText("Verification pending")).toBeInTheDocument();
+    expect(screen.getByLabelText("AI trust status: Verification pending")).toBeInTheDocument();
+  });
+
+  it("shows an analyzing state while the check is running", () => {
+    render(<TrustBadge ai={{ status: "pending" }} />);
+    expect(screen.getByText("Analyzing…")).toBeInTheDocument();
+  });
+
+  it("shows an unavailable state when analysis failed", () => {
+    render(<TrustBadge ai={{ status: "error", error: "AI service down" }} />);
+    expect(screen.getByText("Analysis unavailable")).toBeInTheDocument();
   });
 });

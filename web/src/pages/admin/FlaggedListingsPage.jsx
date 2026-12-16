@@ -8,6 +8,7 @@ import { useDocumentTitle } from "../../hooks/useUi.js";
 import { fetchFlaggedQueue, resolveFlag, rerunAnalysis } from "../../lib/listingsApi.js";
 import { formatPKR } from "../../lib/format.js";
 import PageHeader from "../../components/layout/PageHeader.jsx";
+import AiPhotoStrip from "../../components/listings/AiPhotoStrip.jsx";
 import TrustBadge from "../../components/listings/TrustBadge.jsx";
 import Badge from "../../components/ui/Badge.jsx";
 import Button from "../../components/ui/Button.jsx";
@@ -210,6 +211,13 @@ export default function FlaggedListingsPage() {
                       Duplicate listing id: <span className="font-mono">{flag.duplicateOf}</span>
                     </p>
                   ) : null}
+                  <div className="mt-4 border-t border-line pt-3">
+                    <AiPhotoStrip
+                      images={flag.aiImages || flag.listing?.ai?.images || []}
+                      fallbackUrls={flag.images || flag.listing?.images || []}
+                      title="Per-photo AI result"
+                    />
+                  </div>
                 </div>
               </li>
             ))}

@@ -1,6 +1,7 @@
 """FastAPI entrypoint for the RentSaathi self-hosted AI service."""
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import secrets
@@ -13,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, settings as default_settings
 from .schemas import (
+    AnalyzeImageRequest,
     AnalyzeListingRequest,
     AnalyzeListingResponse,
     AnalyzeReviewRequest,
@@ -113,6 +115,24 @@ def create_app(service: FraudDetectionService | None = None) -> FastAPI:
     @app.post("/analyze-listing", response_model=AnalyzeListingResponse, dependencies=[Depends(require_api_key)])
     def analyze_listing(payload: AnalyzeListingRequest, svc: FraudDetectionService = Depends(get_service)):
         return svc.analyze_listing(payload.listingId, payload.imageUrls, payload.metadata)
+
+    @app.post("/analyze-image", dependencies=[Depends(require_api_key)])
+    async def analyze_image(request: Request, svc: FraudDetectionService = Depends(get_service)) -> dict:
+        """Analyze one image from a URL, JSON base64, or a multipart upload."""
+        content_type = request.headers.get("content-type", "")
+        if content_type.startswith("application/json"):
+            payload = AnalyzeImageRequest.model_validate(await request.json())
+            if payload.imageUrl:
+                return svc.analyze_image_url(payload.imageUrl, payload.listingId)
+            if payload.imageBase64:
+                return svc.analyze_image_base64(payload.imageBase64, payload.listingId)
+            raise HTTPException(status_code=422, detail="Provide imageUrl or imageBase64.")
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(status_code=422, detail="Upload a file field named 'file' or send JSON.")
+        data = await upload.read()
+        return svc.analyze_image_base64(base64.b64encode(data).decode("ascii"), form.get("listingId"))
 
     @app.post("/index-listing", response_model=IndexListingResponse, dependencies=[Depends(require_api_key)])
     def index_listing(payload: IndexListingRequest, svc: FraudDetectionService = Depends(get_service)):

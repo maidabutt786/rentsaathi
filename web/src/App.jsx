@@ -36,8 +36,10 @@ import VerificationPage from "./pages/landlord/VerificationPage.jsx";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
 import VerificationQueuePage from "./pages/admin/VerificationQueuePage.jsx";
 import FlaggedListingsPage from "./pages/admin/FlaggedListingsPage.jsx";
+import FlaggedReviewsPage from "./pages/admin/FlaggedReviewsPage.jsx";
 import UsersPage from "./pages/admin/UsersPage.jsx";
 import AdminsPage from "./pages/admin/AdminsPage.jsx";
+import AiHealthPage from "./pages/admin/AiHealthPage.jsx";
 import AdminListingsPage from "./pages/admin/AdminListingsPage.jsx";
 import AnalyticsPage from "./pages/admin/AnalyticsPage.jsx";
 
@@ -110,8 +112,10 @@ export default function App() {
           <Route index element={<AdminOverviewPage />} />
           <Route path="verification" element={<VerificationQueuePage />} />
           <Route path="flagged" element={<FlaggedListingsPage />} />
+          <Route path="flagged-reviews" element={<FlaggedReviewsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="admins" element={<AdminsPage />} />
+          <Route path="ai-health" element={<AiHealthPage />} />
           <Route path="listings" element={<AdminListingsPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
         </Route>

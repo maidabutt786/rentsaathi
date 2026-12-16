@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ImagePlus, Info, Save, Trash2, UploadCloud } from "lucide-react";
+import { ArrowLeft, ImagePlus, Info, Save, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useDocumentTitle } from "../../hooks/useUi.js";
-import { createListing, fetchListing, updateListing } from "../../lib/listingsApi.js";
+import { analyzeImages, createListing, fetchListing, updateListing } from "../../lib/listingsApi.js";
 import { uploadListingImages } from "../../lib/storage.js";
 import { CITIES, FACILITIES, GENDER_RULES, ROOM_TYPES, UNIVERSITIES } from "../../lib/constants.js";
 import { demoMode } from "../../lib/firebase.js";
 import { validateListing } from "../../lib/validation.js";
 import PageHeader from "../../components/layout/PageHeader.jsx";
+import AiPhotoStrip from "../../components/listings/AiPhotoStrip.jsx";
 import MapPicker from "../../components/map/MapPicker.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { Input, Select, Textarea } from "../../components/ui/Field.jsx";
@@ -49,6 +50,9 @@ export default function ListingFormPage() {
   const [notMine, setNotMine] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState(null);
+  const [checkError, setCheckError] = useState("");
   const fileInput = useRef(null);
 
   useEffect(() => {
@@ -118,6 +122,53 @@ export default function ListingFormPage() {
   };
 
   const totalImages = images.length + files.length;
+
+  const checkPhotos = async () => {
+    if (totalImages === 0) {
+      push("Add at least one photo before checking.", "warning");
+      return;
+    }
+    setChecking(true);
+    setCheckError("");
+    setCheckResult(null);
+    try {
+      let urls = images;
+      if (files.length) {
+        setProgress(`Uploading photos for the check…`);
+        const uploaded = await uploadListingImages(files, profile.uid, (done, total) =>
+          setProgress(`Uploaded photo ${done} of ${total}…`),
+        );
+        urls = [...images, ...uploaded];
+        setImages(urls);
+        setFiles([]);
+      }
+      const result = await analyzeImages({
+        imageUrls: urls.slice(0, 10),
+        listingId: editMode ? id : undefined,
+        metadata: {
+          price: Number(form.price) || 0,
+          areaSqft: Number(form.areaSqft) || 0,
+          imageCount: urls.length,
+          descriptionLength: form.description.trim().length,
+          roomType: form.roomType,
+          city: form.city,
+        },
+      });
+      setCheckResult(result);
+      const reused = (result.images || []).filter((image) => image.label !== "original").length;
+      push(
+        reused
+          ? `${reused} photo(s) look reused. Replace them before publishing if possible.`
+          : "Photos checked. No reused photos were found.",
+        reused ? "warning" : "success",
+      );
+    } catch (error) {
+      setCheckError(error.message || "Could not check the photos. Is the AI service running?");
+    } finally {
+      setChecking(false);
+      setProgress("");
+    }
+  };
 
   const validate = () => {
     const next = validateListing(form, totalImages);
@@ -354,6 +405,39 @@ export default function ListingFormPage() {
               <p className="mt-2 flex items-center gap-2 text-xs font-medium text-primary">
                 <UploadCloud className="h-4 w-4 animate-pulse" aria-hidden="true" /> {progress}
               </p>
+            ) : null}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={checking}
+                disabled={totalImages === 0 || saving}
+                onClick={checkPhotos}
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Check my photos
+              </Button>
+              <p className="text-xs text-muted">Runs the same image check before you publish. Nothing is saved by this button.</p>
+            </div>
+
+            {checkError ? (
+              <p className="mt-3 rounded-lg border border-status-suspicious/30 bg-status-suspicious/5 p-2.5 text-xs text-status-suspicious">
+                {checkError}
+              </p>
+            ) : null}
+
+            {checkResult ? (
+              <div className="mt-4 rounded-xl border border-line bg-subtle p-3">
+                <p className="text-xs text-muted">
+                  Overall: <strong className="text-ink">{checkResult.fraudLabel?.replace("_", " ")}</strong> ·{" "}
+                  {Math.round(checkResult.fraudScore || 0)}/100 ·{" "}
+                  {checkResult.mode === "trained" ? "Trained image model" : "Basic checks"}
+                </p>
+                <div className="mt-3">
+                  <AiPhotoStrip images={checkResult.images || []} fallbackUrls={[...images, ...previews]} title="Photo verdicts" />
+                </div>
+              </div>
             ) : null}
           </section>
 

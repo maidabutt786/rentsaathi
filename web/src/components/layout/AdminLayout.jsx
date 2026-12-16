@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { BarChart3, Building2, Flag, LayoutDashboard, ShieldCheck, UserCog, Users } from "lucide-react";
+import { Activity, BarChart3, Building2, Flag, LayoutDashboard, MessageSquareWarning, ShieldCheck, UserCog, Users } from "lucide-react";
 
 import Logo from "../ui/Logo.jsx";
 import Avatar from "../ui/Avatar.jsx";
@@ -9,8 +9,10 @@ const NAV = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/admin/verification", label: "Verification queue", icon: ShieldCheck },
   { to: "/admin/flagged", label: "Flagged listings", icon: Flag },
+  { to: "/admin/flagged-reviews", label: "Flagged reviews", icon: MessageSquareWarning },
   { to: "/admin/users", label: "Users", icon: Users },
   { to: "/admin/admins", label: "Admins", icon: UserCog },
+  { to: "/admin/ai-health", label: "AI health", icon: Activity },
   { to: "/admin/listings", label: "All listings", icon: Building2 },
   { to: "/admin/analytics", label: "Reports & analytics", icon: BarChart3 },
 ];

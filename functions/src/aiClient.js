@@ -74,4 +74,16 @@ export class AIClient {
   deleteIndex(listingId) {
     return this.request(`/index-listing/${encodeURIComponent(listingId)}`, { method: "DELETE" });
   }
+
+  health() {
+    return this.request("/health", { method: "GET" });
+  }
+
+  metrics() {
+    return this.request("/metrics", { method: "GET" });
+  }
+
+  analyzeImage({ imageBase64, imageUrl, listingId }) {
+    return this.request("/analyze-image", { body: { imageBase64, imageUrl, listingId } });
+  }
 }

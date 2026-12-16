@@ -17,7 +17,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 
-import { db, demoMode, functions } from "./firebase.js";
+import { auth, db, demoMode, functions } from "./firebase.js";
 import { UNIVERSITIES, PAGE_SIZE } from "./constants.js";
 import {
   demoChats,
@@ -541,7 +541,43 @@ export async function fetchReviews(listingId) {
   const snapshot = await getDocs(query(collection(db, REVIEWS), where("listingId", "==", listingId)));
   return snapshot.docs
     .map((entry) => ({ id: entry.id, ...entry.data() }))
+    .filter((review) => review.status !== "removed")
     .sort((a, b) => toDate(b.createdAt) - toDate(a.createdAt));
+}
+
+export async function reportReview(reviewId, reason = "") {
+  const payload = { reported: true, reportReason: reason.trim().slice(0, 500) };
+  if (demoMode) {
+    updateDemoItem(REVIEWS, reviewId, payload);
+    return;
+  }
+  await updateDoc(doc(db, REVIEWS, reviewId), payload);
+}
+
+export async function fetchFlaggedReviews() {
+  if (demoMode) {
+    return getDemoCollection(REVIEWS, demoReviews)
+      .filter((review) => review.reported)
+      .sort((a, b) => toDate(b.createdAt) - toDate(a.createdAt));
+  }
+  const snapshot = await getDocs(query(collection(db, REVIEWS), where("reported", "==", true)));
+  return snapshot.docs
+    .map((entry) => ({ id: entry.id, ...entry.data() }))
+    .sort((a, b) => toDate(b.createdAt) - toDate(a.createdAt));
+}
+
+export async function setReviewStatus(reviewId, status) {
+  if (!["active", "removed"].includes(status)) throw new Error("Unknown review status.");
+  if (demoMode) {
+    updateDemoItem(REVIEWS, reviewId, { status, reported: status === "removed" });
+    return;
+  }
+  await updateDoc(doc(db, REVIEWS, reviewId), {
+    status,
+    reported: status === "removed",
+    moderatedBy: auth.currentUser?.uid || null,
+    moderatedAt: serverTimestamp(),
+  });
 }
 
 export async function addReview({ listingId, studentId, studentName, rating, text }) {
@@ -686,6 +722,104 @@ export async function rerunAnalysis(listingId) {
   }
   const callable = httpsCallable(functions, "rerunListingAnalysis");
   const response = await callable({ listingId });
+  return response.data;
+}
+
+export function subscribeListing(listingId, callback) {
+  if (!listingId) return () => {};
+  if (demoMode) {
+    callback(getDemoListing(listingId));
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, LISTINGS, listingId),
+    (snapshot) => callback(snapshot.exists() ? normalizeListing(snapshot.id, snapshot.data()) : null),
+    (error) => console.warn("[rentsaathi] listing subscription failed", error),
+  );
+}
+
+export async function analyzeImages({ imageUrls, listingId, metadata }) {
+  if (demoMode) {
+    return {
+      fraudScore: 0,
+      fraudLabel: "verified",
+      duplicateOf: null,
+      duplicateSimilarity: 0,
+      reasons: ["Preview mode: the AI service is not running, so only the layout is shown."],
+      mode: "bootstrap",
+      modelVersion: "preview",
+      analyzedAt: new Date().toISOString(),
+      images: imageUrls.map((url) => ({
+        url,
+        label: "original",
+        genuineProb: null,
+        stockOrReusedProb: null,
+        duplicateOf: null,
+        similarity: 0,
+        phashMatch: false,
+        reasons: ["Preview mode: no real check was run."],
+      })),
+    };
+  }
+  const callable = httpsCallable(functions, "analyzeImages");
+  const response = await callable({ imageUrls, listingId, metadata });
+  return response.data;
+}
+
+export async function getAiHealth() {
+  if (demoMode) {
+    return {
+      status: "ok",
+      mode: "bootstrap",
+      modelVersion: "preview",
+      classifierLoaded: false,
+      weightsFound: false,
+      weightsPath: "models/image_cnn.pt",
+      classNames: ["genuine", "stock_or_reused"],
+      indexedListings: 0,
+      embeddingIndexSize: 0,
+      indexBackend: "numpy",
+      backbone: "efficientnet_b0",
+      pretrainedWeights: false,
+      metricsAvailable: true,
+      warning: "Preview mode: start the AI service to see live health.",
+    };
+  }
+  const callable = httpsCallable(functions, "aiHealth");
+  const response = await callable();
+  return response.data;
+}
+
+export async function getAiMetrics() {
+  if (demoMode) {
+    return {
+      available: true,
+      source: "preview",
+      note: "Preview mode. The real page reads the owner's metrics file and never regenerates it.",
+      validation: { samples: 23, accuracy: 1.0, precision: 1.0, recall: 1.0, f1: 1.0, rocAuc: 1.0 },
+      test: { samples: 23, accuracy: 0.913, precision: 1.0, recall: 0.75, f1: 0.8571, rocAuc: 1.0 },
+    };
+  }
+  const callable = httpsCallable(functions, "aiMetrics");
+  const response = await callable();
+  return response.data;
+}
+
+export async function testAiImage(imageBase64) {
+  if (demoMode) {
+    return {
+      url: null,
+      label: "original",
+      genuineProb: null,
+      stockOrReusedProb: null,
+      duplicateOf: null,
+      similarity: 0,
+      phashMatch: false,
+      reasons: ["Preview mode: no real check was run."],
+    };
+  }
+  const callable = httpsCallable(functions, "analyzeTestImage");
+  const response = await callable({ imageBase64 });
   return response.data;
 }
 

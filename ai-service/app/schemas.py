@@ -38,6 +38,19 @@ class AnalyzeListingRequest(BaseModel):
         return urls
 
 
+class ImageAnalysis(BaseModel):
+    """Per-photo verdict shown as a chip in the website and the mobile app."""
+
+    url: str | None = None
+    label: Literal["original", "fake_or_reused"]
+    genuineProb: float | None = Field(default=None, ge=0, le=1)
+    stockOrReusedProb: float | None = Field(default=None, ge=0, le=1)
+    duplicateOf: str | None = None
+    similarity: float = Field(default=0.0, ge=0, le=1)
+    phashMatch: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
 class AnalyzeListingResponse(BaseModel):
     fraudScore: float = Field(ge=0, le=100)
     fraudLabel: FraudLabel
@@ -47,6 +60,20 @@ class AnalyzeListingResponse(BaseModel):
     mode: Mode
     modelVersion: str
     analyzedAt: str
+    images: list[ImageAnalysis] = Field(default_factory=list)
+
+
+class AnalyzeImageRequest(BaseModel):
+    imageUrl: str | None = None
+    imageBase64: str | None = None
+    listingId: str | None = Field(default=None, max_length=128)
+
+    @field_validator("imageUrl")
+    @classmethod
+    def validate_url(cls, url: str | None) -> str | None:
+        if url and not url.startswith(("http://", "https://")):
+            raise ValueError("imageUrl must be an absolute http(s) URL")
+        return url
 
 
 class IndexListingRequest(BaseModel):
@@ -85,6 +112,12 @@ class HealthResponse(BaseModel):
     indexBackend: str
     backbone: str
     pretrainedWeights: bool
+    weightsFound: bool = False
+    weightsPath: str = ""
+    classNames: list[str] = Field(default_factory=list)
+    embeddingIndexSize: int = 0
+    metricsAvailable: bool = False
+    warning: str | None = None
 
 
 class RetrainRequest(BaseModel):

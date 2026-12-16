@@ -7,7 +7,14 @@ import { logger } from "firebase-functions";
 
 import { AIClient } from "./aiClient.js";
 import { getConfig } from "./config.js";
-import { buildAiPayload, buildMetadata, isValidHttpUrl, shouldAnalyze } from "./listing.js";
+import {
+  buildAiPayload,
+  buildErrorAi,
+  buildMetadata,
+  buildPendingAi,
+  isValidHttpUrl,
+  shouldAnalyze,
+} from "./listing.js";
 
 export { manageAdmins } from "./admin.js";
 
@@ -72,6 +79,8 @@ async function updateFlaggedQueue(listingId, listing, result) {
     reasons: result.reasons || [],
     duplicateOf: result.duplicateOf || null,
     images: (listing.images || []).slice(0, 6),
+    aiImages: Array.isArray(result.images) ? result.images.slice(0, 10) : [],
+    aiStatus: "done",
     title: listing.title || "",
     city: listing.city || "",
     updatedAt: FieldValue.serverTimestamp(),
@@ -87,8 +96,13 @@ async function updateFlaggedQueue(listingId, listing, result) {
 
 async function analyzeAndStore(listingId, listing) {
   const { config, ai } = client();
+  const listingRef = db.collection("listings").doc(listingId);
+
   if (!config.aiEnabled) {
     logger.info("[rentsaathi] AI_ENABLED=false, skipping analysis", { listingId });
+    await listingRef
+      .update({ ai: { ...buildErrorAi("AI analysis is disabled on the server (AI_ENABLED=false).") } })
+      .catch(() => {});
     return null;
   }
 
@@ -96,10 +110,26 @@ async function analyzeAndStore(listingId, listing) {
   const frequency = await ownerPostingFrequency(listing.ownerId);
   const metadata = buildMetadata(listing, frequency);
 
-  logger.info("[rentsaathi] Analyzing listing", { listingId, images: imageUrls.length });
-  const result = await ai.analyzeListing({ listingId, imageUrls, metadata });
+  await listingRef.update({ ai: buildPendingAi() }).catch(() => {});
 
-  await db.collection("listings").doc(listingId).update({
+  let result;
+  try {
+    logger.info("[rentsaathi] Analyzing listing", { listingId, images: imageUrls.length });
+    result = await ai.analyzeListing({ listingId, imageUrls, metadata });
+  } catch (error) {
+    logger.error("[rentsaathi] AI service call failed", { listingId, error: error.message });
+    await listingRef
+      .update({
+        ai: {
+          ...buildErrorAi(error.message),
+          analyzedAt: FieldValue.serverTimestamp(),
+        },
+      })
+      .catch(() => {});
+    return null;
+  }
+
+  await listingRef.update({
     ai: {
       ...buildAiPayload(result),
       analyzedAt: FieldValue.serverTimestamp(),
@@ -122,6 +152,7 @@ async function analyzeAndStore(listingId, listing) {
     fraudScore: result.fraudScore,
     fraudLabel: result.fraudLabel,
     mode: result.mode,
+    images: result.images?.length ?? 0,
   });
   return result;
 }
@@ -198,18 +229,48 @@ export const incrementListingView = onCall({ memory: "128MiB", timeoutSeconds: 3
   }
 });
 
-async function assertAdmin(request) {
-  if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Sign in first.");
-  }
-  if (request.auth.token?.admin === true) return request.auth.uid;
+async function isAdminRequest(request) {
+  if (!request.auth) return false;
+  if (request.auth.token?.admin === true) return true;
   const user = await db.collection("users").doc(request.auth.uid).get();
-  if (user.exists && user.data().role === "admin") return request.auth.uid;
-  throw new HttpsError("permission-denied", "Admin access required.");
+  return user.exists && user.data().role === "admin";
+}
+
+async function assertAdmin(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if (!(await isAdminRequest(request))) throw new HttpsError("permission-denied", "Admin access required.");
+  return request.auth.uid;
+}
+
+async function assertOwnerOrAdmin(request, listing) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if (listing.ownerId === request.auth.uid) return request.auth.uid;
+  if (await isAdminRequest(request)) return request.auth.uid;
+  throw new HttpsError("permission-denied", "Only the listing owner or an admin can re-run this analysis.");
+}
+
+async function enforceAiRateLimit(uid, limit = 12, windowMs = 5 * 60 * 1000) {
+  const ref = db.collection("aiRateLimits").doc(uid);
+  const now = Date.now();
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshot.exists ? snapshot.data() : null;
+    if (!data || !data.windowStart || now - data.windowStart > windowMs) {
+      transaction.set(ref, { windowStart: now, count: 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      return;
+    }
+    if (Number(data.count || 0) >= limit) {
+      throw new HttpsError("resource-exhausted", "Too many photo checks. Wait a few minutes and try again.");
+    }
+    transaction.set(
+      ref,
+      { count: Number(data.count || 0) + 1, updatedAt: FieldValue.serverTimestamp() },
+      { merge: true },
+    );
+  });
 }
 
 export const rerunListingAnalysis = onCall({ memory: "256MiB", timeoutSeconds: 120 }, async (request) => {
-  await assertAdmin(request);
   const listingId = request.data?.listingId;
   if (typeof listingId !== "string" || listingId.length === 0) {
     throw new HttpsError("invalid-argument", "listingId is required.");
@@ -218,9 +279,11 @@ export const rerunListingAnalysis = onCall({ memory: "256MiB", timeoutSeconds: 1
   if (!snapshot.exists) {
     throw new HttpsError("not-found", "Listing not found.");
   }
-  const result = await analyzeAndStore(listingId, snapshot.data());
+  const listing = snapshot.data();
+  await assertOwnerOrAdmin(request, listing);
+  const result = await analyzeAndStore(listingId, listing);
   if (!result) {
-    throw new HttpsError("failed-precondition", "AI analysis is disabled (AI_ENABLED=false).");
+    throw new HttpsError("failed-precondition", "Analysis could not run. Check the AI service and AI_ENABLED.");
   }
   return {
     listingId,
@@ -231,5 +294,59 @@ export const rerunListingAnalysis = onCall({ memory: "256MiB", timeoutSeconds: 1
     reasons: result.reasons,
     mode: result.mode,
     modelVersion: result.modelVersion,
+    images: result.images ?? [],
   };
+});
+
+export const analyzeImages = onCall({ memory: "512MiB", timeoutSeconds: 120 }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if (request.auth.token?.email_verified !== true) {
+    throw new HttpsError("failed-precondition", "Verify your email before checking photos.");
+  }
+  const rawUrls = request.data?.imageUrls;
+  if (!Array.isArray(rawUrls) || rawUrls.length === 0 || rawUrls.length > 10) {
+    throw new HttpsError("invalid-argument", "Send between 1 and 10 image URLs.");
+  }
+  const imageUrls = rawUrls.filter(isValidHttpUrl);
+  if (imageUrls.length !== rawUrls.length) {
+    throw new HttpsError("invalid-argument", "Every image URL must be an absolute http(s) URL.");
+  }
+  const { config, ai } = client();
+  if (!config.aiEnabled) {
+    throw new HttpsError("failed-precondition", "AI analysis is disabled on the server.");
+  }
+  await enforceAiRateLimit(request.auth.uid);
+  return ai.analyzeListing({
+    listingId: typeof request.data?.listingId === "string" ? request.data.listingId : `preview_${request.auth.uid}`,
+    imageUrls,
+    metadata: request.data?.metadata && typeof request.data.metadata === "object" ? request.data.metadata : {},
+  });
+});
+
+export const aiHealth = onCall({ memory: "128MiB", timeoutSeconds: 30 }, async (request) => {
+  await assertAdmin(request);
+  const { ai } = client();
+  return ai.health();
+});
+
+export const aiMetrics = onCall({ memory: "128MiB", timeoutSeconds: 30 }, async (request) => {
+  await assertAdmin(request);
+  const { ai } = client();
+  return ai.metrics();
+});
+
+export const analyzeTestImage = onCall({ memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
+  await assertAdmin(request);
+  const imageBase64 = request.data?.imageBase64;
+  if (typeof imageBase64 !== "string" || imageBase64.length < 32) {
+    throw new HttpsError("invalid-argument", "Send a base64 image.");
+  }
+  if (imageBase64.length > 8 * 1024 * 1024) {
+    throw new HttpsError("invalid-argument", "Keep the test image under 6 MB.");
+  }
+  const { config, ai } = client();
+  if (!config.aiEnabled) {
+    throw new HttpsError("failed-precondition", "AI analysis is disabled on the server.");
+  }
+  return ai.analyzeImage({ imageBase64, listingId: "admin_test" });
 });

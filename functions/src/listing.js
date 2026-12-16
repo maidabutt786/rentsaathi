@@ -51,5 +51,19 @@ export function buildAiPayload(result) {
     reasons: Array.isArray(result.reasons) ? result.reasons.slice(0, 6) : [],
     mode: result.mode,
     modelVersion: result.modelVersion,
+    status: "done",
+    error: null,
+    images: Array.isArray(result.images) ? result.images.slice(0, 10) : [],
+  };
+}
+
+export function buildPendingAi() {
+  return { status: "pending", error: null };
+}
+
+export function buildErrorAi(message) {
+  return {
+    status: "error",
+    error: String(message || "Analysis failed").slice(0, 300),
   };
 }

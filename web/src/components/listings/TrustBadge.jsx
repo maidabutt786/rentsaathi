@@ -1,4 +1,4 @@
-import { Loader2, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { AlertTriangle, Loader2, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 
 import { AI_LABELS } from "../../lib/constants.js";
 
@@ -12,17 +12,34 @@ const STYLES = {
 const ICONS = {
   verified: ShieldCheck,
   suspicious: ShieldAlert,
+  high_risk: ShieldX,
   highrisk: ShieldX,
+};
+
+const STATUS_META = {
+  pending: { label: "Analyzing…", tone: "info", Icon: Loader2 },
+  missing: { label: "Verification pending", tone: "info", Icon: Loader2 },
+  error: { label: "Analysis unavailable", tone: "suspicious", Icon: AlertTriangle },
 };
 
 export default function TrustBadge({ ai, size = "md", showScore = true, className = "" }) {
   const label = ai?.fraudLabel;
-  const meta = AI_LABELS[label] || AI_LABELS.analyzing;
-  const Icon = label ? ICONS[label] || ShieldAlert : Loader2;
+  const statusMeta =
+    ai?.status === "error"
+      ? STATUS_META.error
+      : ai?.status === "pending"
+        ? STATUS_META.pending
+        : !ai
+          ? STATUS_META.missing
+          : !label
+            ? STATUS_META.pending
+            : null;
+  const meta = statusMeta || AI_LABELS[label] || AI_LABELS.analyzing;
+  const Icon = statusMeta ? statusMeta.Icon : ICONS[label] || ShieldAlert;
   const tone = meta.tone;
   const dimension = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm";
   const iconSize = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
-  const score = typeof ai?.fraudScore === "number" ? Math.round(ai.fraudScore) : null;
+  const score = typeof ai?.fraudScore === "number" && !statusMeta ? Math.round(ai.fraudScore) : null;
 
   return (
     <span

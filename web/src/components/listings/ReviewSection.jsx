@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { MessageSquare, Star } from "lucide-react";
+import { Flag, MessageSquare, Star } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
-import { addReview, fetchReviews } from "../../lib/listingsApi.js";
+import { addReview, fetchReviews, reportReview } from "../../lib/listingsApi.js";
 import { formatDate } from "../../lib/format.js";
 import { StarInput, StarRating } from "../ui/StarRating.jsx";
 import Button from "../ui/Button.jsx";
@@ -19,6 +19,7 @@ export default function ReviewSection({ listingId }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reportingId, setReportingId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +74,19 @@ export default function ReviewSection({ listingId }) {
     }
   };
 
+  const report = async (review) => {
+    setReportingId(review.id);
+    try {
+      await reportReview(review.id);
+      setReviews((current) => current.map((item) => (item.id === review.id ? { ...item, reported: true } : item)));
+      push("Report sent to the admin moderation queue.", "success");
+    } catch (err) {
+      push(err.message || "Could not report this review.", "error");
+    } finally {
+      setReportingId("");
+    }
+  };
+
   return (
     <section className="card p-5" aria-labelledby="reviews-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -112,10 +126,24 @@ export default function ReviewSection({ listingId }) {
                   </div>
                   <StarRating value={review.rating} size="sm" className="mt-1" />
                   <p className="mt-2 text-sm text-muted">{review.text}</p>
-                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] text-muted">
-                    <Star className="h-3 w-3" aria-hidden="true" />
-                    Review authenticity check arrives with the NLP module (Part 4).
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <p className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] text-muted">
+                      <Star className="h-3 w-3" aria-hidden="true" />
+                      Review authenticity check arrives with the NLP module (Part 4).
+                    </p>
+                    {user && review.studentId !== user.uid ? (
+                      <button
+                        type="button"
+                        onClick={() => report(review)}
+                        disabled={review.reported || reportingId === review.id}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-muted hover:text-primary disabled:opacity-60"
+                        aria-label={`Report review by ${review.studentName || "student"}`}
+                      >
+                        <Flag className="h-3 w-3" aria-hidden="true" />
+                        {review.reported ? "Reported" : "Report"}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </li>

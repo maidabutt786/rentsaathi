@@ -17,7 +17,15 @@ import {
 import { useAuth } from "../../context/AuthContext.jsx";
 import { demoMode } from "../../lib/firebase.js";
 import { useDocumentTitle } from "../../hooks/useUi.js";
-import { fetchListing, fetchListingsByIds, fetchOwnerListings, fetchUser, incrementView } from "../../lib/listingsApi.js";
+import {
+  fetchListing,
+  fetchListingsByIds,
+  fetchOwnerListings,
+  fetchUser,
+  incrementView,
+  rerunAnalysis,
+  subscribeListing,
+} from "../../lib/listingsApi.js";
 import { GENDER_RULES, ROOM_TYPES, UNIVERSITIES } from "../../lib/constants.js";
 import { formatDate, formatPKR, timeAgo } from "../../lib/format.js";
 import { useToast } from "../../context/ToastContext.jsx";
@@ -40,13 +48,14 @@ const genderLabel = (value) => GENDER_RULES.find((item) => item.value === value)
 
 export default function ListingDetailPage() {
   const { id } = useParams();
-  const { profile } = useAuth();
+  const { profile, isAdmin } = useAuth();
   const { push } = useToast();
   const [listing, setListing] = useState(null);
   const [landlord, setLandlord] = useState(null);
   const [listingCount, setListingCount] = useState(null);
   const [duplicate, setDuplicate] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [rerunning, setRerunning] = useState(false);
   const viewed = useRef(null);
 
   useDocumentTitle(listing?.title || "Listing");
@@ -85,10 +94,49 @@ export default function ListingDetailPage() {
     };
   }, [id, profile?.role, profile?.uid]);
 
+  useEffect(() => {
+    if (!id) return undefined;
+    return subscribeListing(id, (data) => {
+      if (data) setListing(data);
+    });
+  }, [id]);
+
+  useEffect(() => {
+    const duplicateId = listing?.ai?.duplicateOf;
+    if (!duplicateId) {
+      setDuplicate(null);
+      return undefined;
+    }
+    let cancelled = false;
+    fetchListingsByIds([duplicateId])
+      .then((items) => {
+        if (!cancelled) setDuplicate(items[0] || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [listing?.ai?.duplicateOf]);
+
   const university = useMemo(
     () => UNIVERSITIES.find((item) => item.id === listing?.universityId),
     [listing?.universityId],
   );
+
+  const canRerun = Boolean(profile && (isAdmin || profile.uid === listing?.ownerId));
+
+  const rerun = async () => {
+    if (!listing?.id) return;
+    setRerunning(true);
+    try {
+      await rerunAnalysis(listing.id);
+      push("Analysis re-run requested. The result updates here automatically.", "info");
+    } catch (error) {
+      push(error.message || "Could not re-run the analysis.", "error");
+    } finally {
+      setRerunning(false);
+    }
+  };
 
   const share = async () => {
     try {
@@ -267,7 +315,13 @@ export default function ListingDetailPage() {
             </section>
           ) : null}
 
-          <TrustPanel ai={listing.ai} />
+          <TrustPanel
+            ai={listing.ai}
+            images={listing.images || []}
+            canRerun={canRerun}
+            onRerun={rerun}
+            rerunning={rerunning}
+          />
           <ReviewSection listingId={listing.id} />
         </div>
 

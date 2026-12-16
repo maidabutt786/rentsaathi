@@ -1,6 +1,7 @@
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 
 import { aiServiceUrl, auth, demoMode, storage } from "./firebase.js";
+import { listingImagePath } from "./storagePaths.js";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const DOC_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
@@ -111,7 +112,7 @@ export async function uploadListingImages(files, uid, onProgress) {
       urls.push(await uploadToCloudinary(await compressListingImage(file)));
     } else if (IMAGE_STORAGE_PROVIDER === "firebase") {
       const compressed = await compressListingImage(file);
-      urls.push(await upload(compressed, `listings/${uid}/drafts/${Date.now()}-${index}-${safeName(file.name)}`));
+      urls.push(await upload(compressed, listingImagePath(uid, index, file.name)));
     } else {
       throw new Error(`Unsupported listing image storage provider: ${IMAGE_STORAGE_PROVIDER}.`);
     }

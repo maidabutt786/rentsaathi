@@ -16,7 +16,7 @@ export function getConfig() {
     aiApiKey: key,
     aiEnabled: enabled,
     region: functionsRegion.value(),
-    timeoutMs: Number(process.env.AI_TIMEOUT_MS || 15000),
+    timeoutMs: Number(process.env.AI_TIMEOUT_MS || 30000),
     maxRetries: Number(process.env.AI_MAX_RETRIES || 3),
   };
 }

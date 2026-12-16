@@ -48,6 +48,11 @@ class StockPhotoClassifier:
         self.backbone = "efficientnet_b0"
         self.version = "unavailable"
         self.metrics: dict = {}
+        # Class order comes from the checkpoint (train.py writes it), then the metadata file,
+        # then the training script constant. It is never inferred from sorted folder names.
+        self.classes: list[str] = list(CLASSES)
+        self.weights_found = self.checkpoint_path.exists()
+        self.load_error: str | None = None
         self._transform = transforms.Compose(
             [
                 transforms.Resize(256),
@@ -62,23 +67,38 @@ class StockPhotoClassifier:
         return self.model is not None
 
     def load(self) -> bool:
-        if not self.checkpoint_path.exists():
+        self.weights_found = self.checkpoint_path.exists()
+        if not self.weights_found:
+            self.load_error = "Trained model weights not found: using basic checks only"
+            logger.warning("%s (%s)", self.load_error, self.checkpoint_path)
             return False
         try:
             checkpoint = torch.load(self.checkpoint_path, map_location="cpu", weights_only=False)
+            meta: dict = {}
+            if self.meta_path.exists():
+                meta = json.loads(self.meta_path.read_text())
+            self.metrics = meta
             self.backbone = checkpoint.get("backbone", "efficientnet_b0")
             self.version = checkpoint.get("model_version", "trained-v1")
-            self.model = build_classifier(self.backbone, num_classes=2, pretrained=False)
+            classes = checkpoint.get("classes") or meta.get("classes") or CLASSES
+            if not isinstance(classes, list) or len(classes) != 2:
+                raise ValueError(f"Checkpoint class list is invalid: {classes!r}")
+            self.classes = [str(name) for name in classes]
+            self.model = build_classifier(self.backbone, num_classes=len(self.classes), pretrained=False)
             self.model.load_state_dict(checkpoint["state_dict"])
             self.model.eval().to(self.device)
-            if self.meta_path.exists():
-                self.metrics = json.loads(self.meta_path.read_text())
-            logger.info("Loaded trained classifier %s (%s)", self.version, self.backbone)
+            self.load_error = None
+            logger.info("Loaded trained classifier %s (%s) classes=%s", self.version, self.backbone, self.classes)
             return True
         except Exception as exc:
             logger.error("Failed to load classifier checkpoint: %s", exc)
             self.model = None
+            self.load_error = f"Trained model weights could not be loaded: {exc}"
             return False
+
+    @property
+    def class_names(self) -> list[str]:
+        return list(self.classes)
 
     def predict_stock_probability(self, images: list[Image.Image]) -> float | None:
         if not images or self.model is None:
@@ -86,8 +106,9 @@ class StockPhotoClassifier:
         tensor = torch.stack([self._transform(image.convert("RGB")) for image in images]).to(self.device)
         with torch.no_grad():
             logits = self.model(tensor)
-            probabilities = torch.softmax(logits, dim=1)[:, 1]
-        return float(probabilities.mean().item())
+            probabilities = torch.softmax(logits, dim=1)
+        column = self.classes.index("stock_or_reused") if "stock_or_reused" in self.classes else 1
+        return float(probabilities[:, column].mean().item())
 
     def predict_one(self, image: Image.Image) -> dict[str, float]:
         if self.model is None:
@@ -95,4 +116,4 @@ class StockPhotoClassifier:
         tensor = self._transform(image.convert("RGB")).unsqueeze(0).to(self.device)
         with torch.no_grad():
             probabilities = torch.softmax(self.model(tensor), dim=1)[0].cpu().numpy()
-        return {name: float(probabilities[i]) for i, name in enumerate(CLASSES)}
+        return {name: float(probabilities[i]) for i, name in enumerate(self.classes)}
