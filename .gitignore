@@ -32,18 +32,10 @@ venv/
 htmlcov/
 .coverage
 
-# AI models & datasets (never commit weights or data)
-
-!dataset/.gitkeep
-
-!raw/.gitkeep
-models/*.pt
-models/*.pth
-models/*.onnx
-models/*.pkl
-*.pt
-*.pth
-*.onnx
+# AI models & datasets are tracked on purpose so teammates can share them.
+# Do NOT add ignore rules for dataset/, raw/, model weights (.pt/.pth/.onnx/.pkl),
+# image_cnn_meta.json, reports/metrics.json or confusion-matrix files.
+# See docs/TEAM_GIT_GUIDE.md.
 
 # Firebase emulator / debug logs
 firebase-debug.log
@@ -55,6 +47,7 @@ functions/.env
 web/.env
 ai-service/.env
 .emulator-data/
+emulator-data/
 
 # OS / editor
 .DS_Store
@@ -66,5 +59,4 @@ Thumbs.db
 
 # Test / tooling artifacts
 .agent_tmp/
-ai-service/reports/*.png
 !ai-service/reports/.gitkeep
