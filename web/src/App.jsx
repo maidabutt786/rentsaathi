@@ -16,6 +16,7 @@ import ContactPage from "./pages/public/ContactPage.jsx";
 import NotFoundPage from "./pages/public/NotFoundPage.jsx";
 
 import LoginPage from "./pages/auth/LoginPage.jsx";
+import AdminLoginPage from "./pages/auth/AdminLoginPage.jsx";
 import SignupPage from "./pages/auth/SignupPage.jsx";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage.jsx";
 import ProfilePage from "./pages/auth/ProfilePage.jsx";
@@ -36,6 +37,7 @@ import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
 import VerificationQueuePage from "./pages/admin/VerificationQueuePage.jsx";
 import FlaggedListingsPage from "./pages/admin/FlaggedListingsPage.jsx";
 import UsersPage from "./pages/admin/UsersPage.jsx";
+import AdminsPage from "./pages/admin/AdminsPage.jsx";
 import AdminListingsPage from "./pages/admin/AdminListingsPage.jsx";
 import AnalyticsPage from "./pages/admin/AnalyticsPage.jsx";
 
@@ -51,6 +53,7 @@ export default function App() {
         <Route path="faq" element={<FaqPage />} />
         <Route path="contact" element={<ContactPage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route path="admin/login" element={<AdminLoginPage />} />
         <Route path="signup" element={<SignupPage />} />
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
         <Route
@@ -108,6 +111,7 @@ export default function App() {
           <Route path="verification" element={<VerificationQueuePage />} />
           <Route path="flagged" element={<FlaggedListingsPage />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="admins" element={<AdminsPage />} />
           <Route path="listings" element={<AdminListingsPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
         </Route>

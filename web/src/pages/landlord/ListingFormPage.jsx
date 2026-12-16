@@ -9,6 +9,7 @@ import { createListing, fetchListing, updateListing } from "../../lib/listingsAp
 import { uploadListingImages } from "../../lib/storage.js";
 import { CITIES, FACILITIES, GENDER_RULES, ROOM_TYPES, UNIVERSITIES } from "../../lib/constants.js";
 import { demoMode } from "../../lib/firebase.js";
+import { validateListing } from "../../lib/validation.js";
 import PageHeader from "../../components/layout/PageHeader.jsx";
 import MapPicker from "../../components/map/MapPicker.jsx";
 import Button from "../../components/ui/Button.jsx";
@@ -113,24 +114,13 @@ export default function ListingFormPage() {
       push("Choose JPG, PNG or WebP photos.", "warning");
       return;
     }
-    setFiles((current) => [...current, ...accepted].slice(0, 3));
+    setFiles((current) => [...current, ...accepted].slice(0, 10));
   };
 
   const totalImages = images.length + files.length;
 
   const validate = () => {
-    const next = {};
-    if (form.title.trim().length < 10) next.title = "Write a clear title (at least 10 characters).";
-    if (form.description.trim().length < 40) next.description = "Describe the room in at least 40 characters.";
-    if (!Number(form.price) || Number(form.price) < 1000) next.price = "Enter a monthly rent of at least Rs 1,000.";
-    if (!Number(form.areaSqft) || Number(form.areaSqft) < 50) next.areaSqft = "Enter the room area in square feet.";
-    if (form.address.trim().length < 5) next.address = "Add the street or area.";
-    if (form.distanceToUniversityKm === "" || Number(form.distanceToUniversityKm) < 0) {
-      next.distanceToUniversityKm = "Enter the distance from campus in km.";
-    }
-    if (!form.universityId) next.universityId = "Choose the nearest university.";
-    if (totalImages === 0) next.images = "Add at least one photo. Three or more helps students trust the listing.";
-    if (totalImages > 3) next.images = "Use up to 3 photos.";
+    const next = validateListing(form, totalImages);
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -257,6 +247,7 @@ export default function ListingFormPage() {
                   label="Monthly rent (PKR)"
                   type="number"
                   min="1000"
+                  max="1000000"
                   step="500"
                   value={form.price}
                   onChange={(event) => set("price", event.target.value)}
@@ -267,20 +258,31 @@ export default function ListingFormPage() {
                   label="Area (sqft)"
                   type="number"
                   min="50"
+                  max="20000"
                   step="10"
                   value={form.areaSqft}
                   onChange={(event) => set("areaSqft", event.target.value)}
                   error={errors.areaSqft}
                   required
                 />
-                <Select label="Room type" value={form.roomType} onChange={(event) => set("roomType", event.target.value)}>
+                <Select
+                  label="Room type"
+                  value={form.roomType}
+                  onChange={(event) => set("roomType", event.target.value)}
+                  error={errors.roomType}
+                >
                   {ROOM_TYPES.map((type) => (
                     <option key={type.value} value={type.value}>
                       {type.label}
                     </option>
                   ))}
                 </Select>
-                <Select label="Who can live here" value={form.genderRule} onChange={(event) => set("genderRule", event.target.value)}>
+                <Select
+                  label="Who can live here"
+                  value={form.genderRule}
+                  onChange={(event) => set("genderRule", event.target.value)}
+                  error={errors.genderRule}
+                >
                   {GENDER_RULES.map((rule) => (
                     <option key={rule.value} value={rule.value}>
                       {rule.label}
@@ -347,7 +349,7 @@ export default function ListingFormPage() {
                 event.target.value = "";
               }}
             />
-            <p className="mt-2 text-xs text-muted">{totalImages} of 3 photos · JPG, PNG or WebP. Photos are compressed before saving.</p>
+            <p className="mt-2 text-xs text-muted">{totalImages} of 10 photos · add at least 3. JPG, PNG or WebP; photos are compressed before saving.</p>
             {progress ? (
               <p className="mt-2 flex items-center gap-2 text-xs font-medium text-primary">
                 <UploadCloud className="h-4 w-4 animate-pulse" aria-hidden="true" /> {progress}
@@ -417,6 +419,9 @@ export default function ListingFormPage() {
               <div>
                 <span className="label-base">Map pin</span>
                 <MapPicker value={form.location} onChange={(location) => set("location", location)} />
+                {errors.location ? (
+                  <p className="mt-1 text-xs font-medium text-status-highrisk">{errors.location}</p>
+                ) : null}
               </div>
             </div>
           </section>

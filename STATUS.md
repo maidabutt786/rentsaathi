@@ -10,12 +10,22 @@ Last updated: 2026-12-16
 - `docs/AUDIT.md`, `docs/DATA_MODEL_ACTUAL.md`, `docs/TEAM_GIT_GUIDE.md`,
   `scripts/retrain-image-model.ps1`.
 
-## In progress
-- Phase 1: admin access + validation.
+## Done (Phase 1)
+- Branded `/admin/login` guarded by the `admin` custom claim; non-admins are signed out with
+  “Not authorized”.
+- `functions/scripts/create-admin.mjs` CLI (emulator + production, credentials never committed).
+- Admin “Admins” page + `manageAdmins` callable (list/create/revoke, last admin protected).
+- Seed script refuses real projects without `--force-production` + typed confirmation; demo admin
+  only on the emulator.
+- Strict shared validation (`web/src/lib/validation.js`) on sign-up, login, forgot-password and the
+  landlord listing form; password strength meter; optional Pakistani phone; email-verification
+  banner with resend.
+- Firestore rules: admin claim, profile field validation, role/verification/suspension locked for
+  normal users, verified-email gate on listings/messages/reviews, review report/moderation fields.
 
 ## Remaining
-- Phase 1: `/admin/login`, admin CLI script, Admins page + callable, seed guard, strict validation
-  on sign-up/login/listing form, email-verification banner, Firestore rules.
+- Phase 2: image-AI end to end (`/analyze-image`, per-photo results, `ai.status`/`ai.error`,
+  `analyzeImages` callable, UI panels, AI Health page, smoke + E2E tests, docs).
 - Phase 2: image-AI end to end (`/analyze-image`, per-photo results, `ai.status`/`ai.error`,
   `analyzeImages` callable, UI panels, AI Health page, smoke + E2E tests, docs).
 - Phase 3: requirements matrix, usability plan.

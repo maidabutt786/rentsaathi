@@ -6,6 +6,7 @@ import { useAuth, friendlyAuthError } from "../../context/AuthContext.jsx";
 import { useDocumentTitle } from "../../hooks/useUi.js";
 import { DEMO_CREDENTIALS, ROLE_HOME } from "../../lib/constants.js";
 import { demoMode } from "../../lib/firebase.js";
+import { normalizeEmail, validateLogin } from "../../lib/validation.js";
 import Logo from "../../components/ui/Logo.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { Input } from "../../components/ui/Field.jsx";
@@ -19,7 +20,10 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+
+  const canSubmit = Object.keys(validateLogin(form)).length === 0 && !saving;
 
   const next = searchParams.get("next") || location.state?.next;
 
@@ -33,13 +37,12 @@ export default function LoginPage() {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    if (!form.email || !form.password) {
-      setError("Enter your email and password.");
-      return;
-    }
+    const nextErrors = validateLogin(form);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setSaving(true);
     try {
-      const account = await login(form.email, form.password);
+      const account = await login(normalizeEmail(form.email), form.password);
       const role = account?.role || profile?.role;
       navigate(next || ROLE_HOME[role] || "/", { replace: true });
     } catch (err) {
@@ -86,6 +89,7 @@ export default function LoginPage() {
             autoComplete="email"
             value={form.email}
             onChange={(event) => setForm({ ...form, email: event.target.value })}
+            error={errors.email}
             placeholder="you@example.com"
             required
           />
@@ -96,6 +100,7 @@ export default function LoginPage() {
               autoComplete="current-password"
               value={form.password}
               onChange={(event) => setForm({ ...form, password: event.target.value })}
+              error={errors.password}
               placeholder="Your password"
               required
             />
@@ -121,7 +126,7 @@ export default function LoginPage() {
             </Link>
           </div>
 
-          <Button type="submit" className="w-full" loading={saving} size="lg">
+          <Button type="submit" className="w-full" loading={saving} size="lg" disabled={!canSubmit}>
             <LogIn className="h-4 w-4" aria-hidden="true" /> Log in
           </Button>
         </form>

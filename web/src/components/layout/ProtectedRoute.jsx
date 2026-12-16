@@ -7,14 +7,15 @@ import Button from "../ui/Button.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, isAdmin } = useAuth();
   const location = useLocation();
+  const requiresAdmin = Boolean(allowedRoles?.includes("admin"));
 
   if (loading) return <PageLoader label="Checking your account…" />;
 
   if (!user) {
     const next = encodeURIComponent(`${location.pathname}${location.search}`);
-    return <Navigate to={`/login?next=${next}`} replace />;
+    return <Navigate to={requiresAdmin ? `/admin/login?next=${next}` : `/login?next=${next}`} replace />;
   }
 
   if (profile?.suspended) {
@@ -30,7 +31,20 @@ export default function ProtectedRoute({ allowedRoles, children }) {
     );
   }
 
-  if (allowedRoles && !allowedRoles.includes(profile?.role)) {
+  if (requiresAdmin && !isAdmin) {
+    return (
+      <div className="container-page py-16">
+        <EmptyState
+          icon={ShieldX}
+          title="Not authorized"
+          body="This area is for RentSaathi administrators only. Your account does not carry the admin claim."
+          action={<Button to="/admin/login">Go to admin login</Button>}
+        />
+      </div>
+    );
+  }
+
+  if (allowedRoles && !requiresAdmin && !allowedRoles.includes(profile?.role)) {
     return (
       <div className="container-page py-16">
         <EmptyState

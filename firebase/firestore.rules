@@ -15,8 +15,29 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid())).data;
     }
 
+    // Admins carry an `admin: true` custom claim (set by scripts/create-admin.mjs or the
+    // setAdminRole callable). The users doc role is kept as a fallback for older accounts.
     function isAdmin() {
-      return signedIn() && userDoc().role == 'admin';
+      return signedIn() && (
+        request.auth.token.admin == true
+        || (exists(/databases/$(database)/documents/users/$(uid()))
+            && get(/databases/$(database)/documents/users/$(uid())).data.role == 'admin')
+      );
+    }
+
+    function verifiedEmail() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function validName(value) {
+      return value is string
+        && value.size() >= 2
+        && value.size() <= 50
+        && value.matches('^[A-Za-z][A-Za-z .\\x27-]*[A-Za-z]$');
+    }
+
+    function validPhone(value) {
+      return value is string && (value == '' || value.matches('^\\+923[0-9]{9}$'));
     }
 
     function isOwner(resource) {
@@ -32,17 +53,29 @@ service cloud.firestore {
       allow read: if isSelf(userId) || isAdmin();
       allow create: if isSelf(userId)
         && request.resource.data.role in ['student', 'landlord']
+        && validName(request.resource.data.name)
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email == request.resource.data.email.lower()
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && (!('phone' in request.resource.data) || validPhone(request.resource.data.phone))
         && request.resource.data.verificationStatus in ['pending', 'approved']
         && (request.resource.data.role == 'landlord'
             ? request.resource.data.verificationStatus == 'pending'
             : request.resource.data.verificationStatus == 'approved')
         && request.resource.data.suspended == false;
+      // A normal user may edit only their own profile fields. Role, verification, suspension,
+      // email and creation time can never be changed by the account itself.
       allow update: if isAdmin()
         || (isSelf(userId)
             && request.resource.data.role == resource.data.role
             && request.resource.data.suspended == resource.data.suspended
+            && request.resource.data.email == resource.data.email
+            && request.resource.data.createdAt == resource.data.createdAt
             && (request.resource.data.verificationStatus == resource.data.verificationStatus
-                || (resource.data.role == 'landlord' && request.resource.data.verificationStatus == 'pending')));
+                || (resource.data.role == 'landlord' && request.resource.data.verificationStatus == 'pending'))
+            && validName(request.resource.data.name)
+            && (!('phone' in request.resource.data) || validPhone(request.resource.data.phone)));
       allow delete: if isAdmin();
     }
 
@@ -50,11 +83,26 @@ service cloud.firestore {
     match /listings/{listingId} {
       allow read: if resource.data.status == 'active' || isOwner(resource) || isAdmin();
       allow create: if signedIn()
+        && verifiedEmail()
         && request.resource.data.ownerId == uid()
         && request.resource.data.status in ['active', 'paused']
         && request.resource.data.price is number
-        && request.resource.data.price >= 0
-        && request.resource.data.images.size() <= 15
+        && request.resource.data.price > 0
+        && request.resource.data.price <= 1000000
+        && request.resource.data.areaSqft is number
+        && request.resource.data.areaSqft > 0
+        && request.resource.data.images is list
+        && request.resource.data.images.size() >= 3
+        && request.resource.data.images.size() <= 10
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 10
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 40
+        && request.resource.data.description.size() <= 2000
+        && request.resource.data.location is map
+        && request.resource.data.location.lat is number
+        && request.resource.data.location.lng is number
         && request.resource.data.genderRule in ['boys', 'girls', 'any']
         && request.resource.data.roomType in ['single', 'shared', 'apartment', 'hostel', 'house']
         && (!('ai' in request.resource.data) || request.resource.data.ai == null);
@@ -76,13 +124,22 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow read: if true;
       allow create: if signedIn()
+        && verifiedEmail()
         && request.resource.data.studentId == uid()
         && request.resource.data.rating is number
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
         && request.resource.data.text is string
+        && request.resource.data.text.size() >= 3
         && request.resource.data.text.size() <= 2000;
-      allow update, delete: if signedIn() && resource.data.studentId == uid() || isAdmin();
+      // The author may edit their own review; any signed-in user may report it (only the report
+      // fields); admins moderate (remove/restore) or delete.
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.studentId == uid())
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reported', 'reportReason'])
+            && request.resource.data.reported == true);
+      allow delete: if isAdmin() || (signedIn() && resource.data.studentId == uid());
     }
 
     // ---------- chats ----------
@@ -96,6 +153,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if signedIn() && uid() in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow create: if signedIn()
+          && verifiedEmail()
           && request.resource.data.senderId == uid()
           && uid() in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
           && request.resource.data.text is string

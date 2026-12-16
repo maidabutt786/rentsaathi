@@ -6,9 +6,13 @@
  *   firebase emulators:start            # terminal 1
  *   npm run seed                        # terminal 2 (from /web)
  *
- * Set SEED_TARGET=production with GOOGLE_APPLICATION_CREDENTIALS to seed a real
- * project. Never commit a service account JSON file.
+ * Seeding a real project is blocked unless you pass --force-production, set
+ * GOOGLE_APPLICATION_CREDENTIALS and type SEED to confirm. The demo admin is
+ * created only on the emulator. Never commit a service account JSON file.
  */
+import { createInterface } from "node:readline/promises";
+import { stdin as input, stdout as output } from "node:process";
+
 import { cert, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
@@ -26,7 +30,12 @@ import {
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || "rentsaathi-demo";
 const PASSWORD = "RentSaathi123!";
-const useEmulator = process.env.SEED_TARGET !== "production";
+const forceProduction = process.argv.includes("--force-production");
+const useEmulator = !forceProduction && process.env.SEED_TARGET !== "production";
+
+// The demo admin exists only on the emulator. A real project must get its admin from
+// functions/scripts/create-admin.mjs so a known demo password never reaches production.
+const seedUsers = () => (useEmulator ? demoUsers : demoUsers.filter((user) => user.role !== "admin"));
 
 if (useEmulator) {
   process.env.FIRESTORE_EMULATOR_HOST ||= "127.0.0.1:8080";
@@ -82,7 +91,8 @@ async function clearAll() {
 }
 
 async function seedAuth() {
-  for (const user of demoUsers) {
+  const users = seedUsers();
+  for (const user of users) {
     const payload = {
       uid: user.uid,
       email: user.email,
@@ -106,11 +116,11 @@ async function seedAuth() {
       }
     }
   }
-  const admin = demoUsers.find((user) => user.role === "admin");
-  if (admin) {
-    await auth.setCustomUserClaims(admin.uid, { admin: true });
+  const admin = users.find((user) => user.role === "admin");
+  if (admin && useEmulator) {
+    await auth.setCustomUserClaims(admin.uid, { admin: true, role: "admin" });
   }
-  console.log(`  ${demoUsers.length} auth accounts ready`);
+  console.log(`  ${users.length} auth accounts ready`);
 }
 
 async function seedFirestore() {
@@ -125,7 +135,7 @@ async function seedFirestore() {
     });
   }
 
-  for (const user of demoUsers) {
+  for (const user of seedUsers()) {
     const { uid, createdAt, savedSearches, ...rest } = user;
     batch.set(db.collection("users").doc(uid), {
       ...rest,
@@ -192,7 +202,7 @@ async function seedFirestore() {
   await messageBatch.commit();
 
   console.log(`  ${demoUniversities.length} universities`);
-  console.log(`  ${demoUsers.length} user profiles`);
+  console.log(`  ${seedUsers().length} user profiles`);
   console.log(`  ${demoListings.length} listings`);
   console.log(`  ${demoReviews.length} reviews`);
   console.log(`  ${demoFavorites.length} favourites`);
@@ -201,11 +211,28 @@ async function seedFirestore() {
   console.log(`  ${flagged.length} items in the admin flag queue`);
 }
 
-async function main() {
-  console.log(`\nRentSaathi seed → ${PROJECT_ID} (${useEmulator ? "emulators" : "PRODUCTION"})\n`);
-  if (!useEmulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+async function confirmProduction() {
+  if (!forceProduction) {
+    throw new Error(
+      "Refusing to seed a real project. Add --force-production and type SEED to confirm. " +
+        "For normal demos, run the emulators and use `npm run seed` without flags.",
+    );
+  }
+  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
     throw new Error("Refusing to seed production without GOOGLE_APPLICATION_CREDENTIALS.");
   }
+  const rl = createInterface({ input, output });
+  try {
+    const answer = await rl.question(`Type SEED to wipe and seed the REAL project ${PROJECT_ID}: `);
+    if (answer.trim() !== "SEED") throw new Error("Confirmation failed. Nothing was changed.");
+  } finally {
+    rl.close();
+  }
+}
+
+async function main() {
+  console.log(`\nRentSaathi seed → ${PROJECT_ID} (${useEmulator ? "emulators" : "PRODUCTION"})\n`);
+  if (!useEmulator) await confirmProduction();
   console.log("Clearing previous demo data…");
   await clearAll();
   console.log("Creating auth accounts…");

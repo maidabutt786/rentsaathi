@@ -6,6 +6,12 @@ import { useAuth, friendlyAuthError } from "../../context/AuthContext.jsx";
 import { useDocumentTitle } from "../../hooks/useUi.js";
 import { ROLE_HOME, UNIVERSITIES } from "../../lib/constants.js";
 import { demoMode } from "../../lib/firebase.js";
+import {
+  normalizeEmail,
+  normalizePhone,
+  passwordStrength,
+  validateSignup,
+} from "../../lib/validation.js";
 import Logo from "../../components/ui/Logo.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { Input, Select } from "../../components/ui/Field.jsx";
@@ -47,15 +53,12 @@ export default function SignupPage() {
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
+  const strength = passwordStrength(form.password);
+  const liveErrors = validateSignup({ ...form, role });
+  const canSubmit = Object.keys(liveErrors).length === 0 && !saving;
+
   const validate = () => {
-    const next = {};
-    if (form.name.trim().length < 3) next.name = "Enter your full name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) next.email = "Enter a valid email address.";
-    if (!/^[0-9+\-\s()]{7,20}$/.test(form.phone)) next.phone = "Enter a phone number students can reach.";
-    if (role === "student" && !form.university) next.university = "Choose your university.";
-    if (form.password.length < 8) next.password = "Use at least 8 characters.";
-    if (form.password !== form.confirm) next.confirm = "Passwords do not match.";
-    if (!form.terms) next.terms = "Please accept the safety rules and terms.";
+    const next = validateSignup({ ...form, role });
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -67,11 +70,11 @@ export default function SignupPage() {
     setSaving(true);
     try {
       await signup({
-        name: form.name,
-        email: form.email,
+        name: form.name.trim(),
+        email: normalizeEmail(form.email),
         password: form.password,
         role,
-        phone: form.phone,
+        phone: normalizePhone(form.phone),
         university: role === "student" ? UNIVERSITIES.find((item) => item.id === form.university)?.name || form.university : "",
       });
       navigate(role === "landlord" ? "/landlord/verification" : ROLE_HOME[role], { replace: true });
@@ -130,13 +133,13 @@ export default function SignupPage() {
               required
             />
             <Input
-              label="Phone"
+              label="Phone (optional)"
               value={form.phone}
               onChange={(event) => set("phone", event.target.value)}
               error={errors.phone}
+              hint="Pakistani mobile: 03XXXXXXXXX or +923XXXXXXXXX."
               placeholder="+92 3XX XXXXXXX"
               autoComplete="tel"
-              required
             />
             <Input
               className="sm:col-span-2"
@@ -172,7 +175,7 @@ export default function SignupPage() {
                 value={form.password}
                 onChange={(event) => set("password", event.target.value)}
                 error={errors.password}
-                hint="At least 8 characters."
+                hint="At least 8 characters with upper case, lower case, a number and a symbol."
                 autoComplete="new-password"
                 required
               />
@@ -196,6 +199,30 @@ export default function SignupPage() {
             />
           </div>
 
+          {form.password ? (
+            <div aria-live="polite">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted">Password strength</span>
+                <span className="font-semibold">{strength.label}</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    strength.score <= 1 ? "bg-status-highrisk" : strength.score === 2 ? "bg-status-suspicious" : "bg-status-verified"
+                  }`}
+                  style={{ width: `${(strength.score / 4) * 100}%` }}
+                />
+              </div>
+              <ul className="mt-2 grid grid-cols-2 gap-1 text-[11px] text-muted">
+                <li>{strength.checks.length ? "✓" : "•"} 8–128 characters</li>
+                <li>{strength.checks.upper ? "✓" : "•"} Upper case</li>
+                <li>{strength.checks.lower ? "✓" : "•"} Lower case</li>
+                <li>{strength.checks.digit ? "✓" : "•"} Number</li>
+                <li>{strength.checks.special ? "✓" : "•"} Special character</li>
+              </ul>
+            </div>
+          ) : null}
+
           <label className="flex items-start gap-2 text-sm text-muted">
             <input
               type="checkbox"
@@ -207,8 +234,12 @@ export default function SignupPage() {
               I agree to the{" "}
               <Link to="/safety" className="font-medium text-primary hover:underline">
                 safety rules
+              </Link>
+              , the{" "}
+              <Link to="/about" className="font-medium text-primary hover:underline">
+                terms
               </Link>{" "}
-              and confirm the information I provide is accurate.
+              and the privacy note, and I confirm the information I provide is accurate.
             </span>
           </label>
           {errors.terms ? <p className="text-xs font-medium text-status-highrisk">{errors.terms}</p> : null}
@@ -219,7 +250,7 @@ export default function SignupPage() {
             </p>
           ) : null}
 
-          <Button type="submit" className="w-full" size="lg" loading={saving}>
+          <Button type="submit" className="w-full" size="lg" loading={saving} disabled={!canSubmit}>
             <UserPlus className="h-4 w-4" aria-hidden="true" /> Create account
           </Button>
           <p className="text-center text-xs text-muted">

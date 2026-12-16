@@ -9,6 +9,8 @@ import { AIClient } from "./aiClient.js";
 import { getConfig } from "./config.js";
 import { buildAiPayload, buildMetadata, isValidHttpUrl, shouldAnalyze } from "./listing.js";
 
+export { manageAdmins } from "./admin.js";
+
 initializeApp();
 const db = getFirestore();
 db.settings({ ignoreUndefinedProperties: true });

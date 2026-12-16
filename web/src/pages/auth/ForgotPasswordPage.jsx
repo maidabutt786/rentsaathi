@@ -5,6 +5,7 @@ import { MailCheck, Send } from "lucide-react";
 import { useAuth, friendlyAuthError } from "../../context/AuthContext.jsx";
 import { useDocumentTitle } from "../../hooks/useUi.js";
 import { demoMode } from "../../lib/firebase.js";
+import { normalizeEmail, validateEmail } from "../../lib/validation.js";
 import Logo from "../../components/ui/Logo.jsx";
 import Button from "../../components/ui/Button.jsx";
 import { Input } from "../../components/ui/Field.jsx";
@@ -20,16 +21,19 @@ export default function ForgotPasswordPage() {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Enter the email you used to sign up.");
+    const emailError = validateEmail(email);
+    if (emailError) {
+      setError(emailError);
       return;
     }
     setSaving(true);
     try {
-      await resetPassword(email);
+      await resetPassword(normalizeEmail(email));
       setSent(true);
     } catch (err) {
-      setError(friendlyAuthError(err));
+      // Never reveal whether an address is registered.
+      if (err?.code === "auth/user-not-found") setSent(true);
+      else setError(friendlyAuthError(err));
     } finally {
       setSaving(false);
     }
