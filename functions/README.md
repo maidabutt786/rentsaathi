@@ -27,8 +27,8 @@ npm run deploy            # after `firebase login` and a real project
 * local emulator + local AI: `http://127.0.0.1:8000`
 * deployed: your Render/Railway URL, e.g. `https://rentsaathi-ai.onrender.com`
 
-`AI_API_KEY` must match the AI service's `AI_API_KEY`. For production use a secret manager or
-`firebase functions:secrets:set AI_API_KEY`; never commit `.env`.
+`AI_API_KEY` must match the AI service's `AI_API_KEY`. For production put it in
+`functions/.env.<project-id>` (git-ignored) or a Cloud Run environment variable; never commit it.
 
 ## What is written
 

@@ -56,19 +56,19 @@ firebase deploy --only firestore:rules,firestore:indexes,storage,functions
 
 The Functions must know where the AI service is and which API key it uses.
 
-```powershell
-firebase functions:secrets:set AI_API_KEY
-# paste a long random value when asked; use the SAME value in ai-service/.env
-```
-
-`AI_SERVICE_URL` is a normal parameter. Set it in `functions/.env.rentsaathi-shared` or in the
-Google Cloud Console → Cloud Run functions → your function → Edit → Variables:
+The functions read these values through `defineString`, so put them in
+`functions/.env.<your-project-id>` (for example `functions/.env.rentsaathi-e08ef`) before
+deploying, or add them as environment variables on the deployed Cloud Run function:
 
 ```text
 AI_SERVICE_URL=https://your-public-ai-service.example.com
+AI_API_KEY=a-long-random-value-same-as-ai-service
 AI_ENABLED=true
 FUNCTIONS_REGION=asia-south1
 ```
+
+`functions/.env.*` is git-ignored. `firebase functions:secrets:set` only injects a secret when the
+code uses `defineSecret`; this project uses normal parameters, so use the two options above.
 
 The AI service cannot reach someone's `localhost`. For a demo, run a tunnel such as
 `cloudflared tunnel --url http://127.0.0.1:8000` and use the HTTPS URL it prints. For a stable

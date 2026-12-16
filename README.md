@@ -239,10 +239,12 @@ AI_TIMEOUT_MS=30000
 AI_MAX_RETRIES=3
 ```
 
-For production, store `AI_API_KEY` as a secret:
+For production, put `AI_API_KEY` in `functions/.env.<project-id>` before deploy, or add it as a
+Cloud Run environment variable. The code reads it as a normal parameter, not a `defineSecret`:
 
-```bash
-firebase functions:secrets:set AI_API_KEY
+```powershell
+# functions/.env.<project-id> (git-ignored)
+AI_API_KEY=your-long-random-value
 ```
 
 ### 5.3 Seed the emulators
@@ -436,16 +438,17 @@ Nothing in the repository contains a real key. Copy the `.env.example` files and
    firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
 
-7. Set the Cloud Functions secret:
+7. Set the Cloud Functions values in `functions/.env.<project-id>` (git-ignored):
 
-   ```bash
-   firebase functions:secrets:set AI_API_KEY
+   ```powershell
+   AI_API_KEY=your-long-random-value
+   AI_SERVICE_URL=https://your-public-ai-service.example.com
    ```
 
 8. Deploy functions after the AI service URL is public:
 
    ```bash
-   # set AI_SERVICE_URL in functions/.env or the Functions environment
+   # set AI_SERVICE_URL in functions/.env.<project-id> or the Cloud Run variables
    firebase deploy --only functions
    ```
 
@@ -694,7 +697,8 @@ See `docs/data-model.md` for every collection. Key reserved fields:
    `firebase emulators:start`.
 4. **Deploy rules/indexes** with `firebase deploy --only firestore:rules,firestore:indexes,storage`.
 5. **Create the AI service** (`ai-service/.env`), run it, and set `AI_SERVICE_URL` +
-   `AI_API_KEY` for Cloud Functions. Store the key with `firebase functions:secrets:set AI_API_KEY`.
+   `AI_API_KEY` for Cloud Functions in `functions/.env.<project-id>` (git-ignored) or Cloud Run
+   environment variables.
 6. **Deploy functions** with `firebase deploy --only functions`.
 7. **Optional:** add `VITE_GOOGLE_MAPS_API_KEY` after enabling Maps JavaScript API.
 8. **Collect the dataset** following `dataset-tools/download_helper.md`; organize, augment, train
